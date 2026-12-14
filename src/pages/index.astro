@@ -1,0 +1,136 @@
+---
+/**
+ * whenyouknowyouknow — a small sky, for one person.
+ * One screen. The sky follows the visitor's own clock; nothing needs a tap.
+ */
+import '@fontsource/instrument-serif/400.css';
+import '@fontsource/instrument-serif/400-italic.css';
+import '@fontsource/caveat/latin-400.css'; // the star whispers
+import '@fontsource/cormorant-garamond/latin-500-italic.css'; // the name's secret
+import '@fontsource/anuphan/400.css';
+import '@fontsource/anuphan/500.css';
+import '@fontsource-variable/jetbrains-mono';
+import '../styles/base.css';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+// hidden stars (night): page.ts scatters them somewhere new on every visit
+const stars = [0, 1, 2, 3];
+---
+
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0C142C" />
+    <title>a little sky · for you</title>
+    <meta name="description" content="a little sky." />
+    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+  </head>
+  <body>
+    <main class="room">
+      <canvas class="sky" data-sky aria-hidden="true"></canvas>
+
+      <!-- one line when it fits; on narrow phones two deliberate lines, like a note on a gift tag (page.ts decides) -->
+      <p class="tag" data-tag lang="en"><span class="tag__a">a little care kit</span><span class="tag__dot"> · </span><span class="tag__b">for <button type="button" class="tag__name" data-name data-text="whenyouknowyouknow">whenyouknowyouknow</button></span></p>
+
+      <!-- hidden wonders: stars at night, sparkles on the clouds by day -->
+      {stars.map(() => (
+        <button
+          type="button"
+          class="wonder wonder--star"
+          data-wonder="star"
+          aria-label="a little star"
+          lang="en"
+          disabled
+        >
+          <span aria-hidden="true"></span>
+        </button>
+      ))}
+      {[0, 1, 2].map((i) => (
+        <button
+          type="button"
+          class="wonder wonder--cloud"
+          data-wonder="cloud"
+          aria-label="a little sparkle"
+          lang="en"
+          data-i={i}
+          disabled
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 1.5c.5 4.6 1.9 6.9 4.6 8.4 1.2.6 2.6 1 4.4 1.1-4.6.5-6.9 1.9-8.4 4.6-.6 1.2-1 2.6-1.1 4.4-.5-4.6-1.9-6.9-4.6-8.4C5.7 11 4.3 10.6 2.5 10.5c4.6-.5 6.9-1.9 8.4-4.6.6-1.2 1-2.6 1.1-4.4z" />
+          </svg>
+        </button>
+      ))}
+
+      <!-- a smile says hello first, on every visit, then the words come -->
+      <div class="hello" data-hello aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.25" />
+          <path class="hello__mouth" pathLength="1" d="M8.2 14.1c.9 1.35 2.25 2.05 3.8 2.05s2.9-.7 3.8-2.05" />
+          <circle class="hello__eye" cx="9.1" cy="9.9" r=".9" />
+          <circle class="hello__eye hello__eye--wink" cx="14.9" cy="9.9" r=".9" />
+        </svg>
+      </div>
+      <div class="whisper" data-whisper aria-live="polite"></div>
+      <p class="nudge" data-nudge aria-live="polite"></p>
+      <!-- a line found by tapping a star: it appears beside that star, like a whisper only they discovered -->
+      <p class="aside" data-aside aria-live="polite" lang="en"></p>
+
+      <!-- time of day: a small dial on the right -->
+      <div class="dial" data-dial-wrap lang="en">
+        <label class="visually-hidden" for="dial">time of day</label>
+        <div class="dial__rail">
+          <input id="dial" class="dial__input" data-dial type="range" min="0" max="1439" step="1" value="720" aria-valuetext="12:00" />
+          <span class="dial__time" data-dial-time aria-hidden="true">12:00</span>
+          <!-- the handle: a sun by day, a full moon in the evening, a crescent late at night -->
+          <span class="dial__orb" aria-hidden="true">
+            <svg viewBox="-12 -12 24 24">
+              <defs>
+                <mask id="orb-shade" maskUnits="userSpaceOnUse" x="-12" y="-12" width="24" height="24">
+                  <rect x="-12" y="-12" width="24" height="24" fill="#fff" />
+                  <circle data-orb-shade cx="14" cy="0" r="4.6" fill="#000" />
+                </mask>
+              </defs>
+              <g class="dial__rays" data-orb-rays><line x1="0" y1="-7.4" x2="0" y2="-9.6" transform="rotate(0)" /><line x1="0" y1="-7.4" x2="0" y2="-9.6" transform="rotate(45)" /><line x1="0" y1="-7.4" x2="0" y2="-9.6" transform="rotate(90)" /><line x1="0" y1="-7.4" x2="0" y2="-9.6" transform="rotate(135)" /><line x1="0" y1="-7.4" x2="0" y2="-9.6" transform="rotate(180)" /><line x1="0" y1="-7.4" x2="0" y2="-9.6" transform="rotate(225)" /><line x1="0" y1="-7.4" x2="0" y2="-9.6" transform="rotate(270)" /><line x1="0" y1="-7.4" x2="0" y2="-9.6" transform="rotate(315)" /></g>
+              <circle class="dial__disc" data-orb-disc r="5" mask="url(#orb-shade)" />
+            </svg>
+          </span>
+          <!-- a thin light along the path, travelling with the sun or moon -->
+          <span class="dial__glow" aria-hidden="true"></span>
+        </div>
+        <button type="button" class="dial__now" data-now hidden aria-label="back to now"><span aria-hidden="true">↺</span> now</button>
+        <p class="dial__hint" data-dial-hint aria-hidden="true">move the sun,<br />find another sky.</p>
+      </div>
+
+      <div class="foot">
+        <div class="smile" data-smile>
+          <button type="button" class="smile__btn" data-smile-btn lang="en" aria-label="made you smile? tap to say so">
+            <span class="smile__listen" data-smile-listen aria-hidden="true"></span>
+            <svg class="smile__icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.25" />
+              <path class="smile__mouth" pathLength="1" d="M8.2 14.1c.9 1.35 2.25 2.05 3.8 2.05s2.9-.7 3.8-2.05" />
+              <circle class="smile__eye" cx="9.1" cy="9.9" r=".9" />
+              <circle class="smile__eye" cx="14.9" cy="9.9" r=".9" />
+            </svg>
+          </button>
+          <p class="smile__text" aria-live="polite" lang="en">
+            <button type="button" class="smile__ask" data-smile-ask tabindex="-1" aria-hidden="true">made you smile?</button>
+            <span class="smile__done" data-smile-done aria-hidden="true">
+              <span>one smile unlocked!</span>
+              <span>mission accomplished :)</span>
+            </span>
+          </p>
+        </div>
+
+        <p class="signature">— me and the thing unsaid.</p>
+      </div>
+    </main>
+
+    <script>
+      import '../scripts/page';
+    </script>
+  </body>
+</html>

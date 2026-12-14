@@ -1,0 +1,782 @@
+/**
+ * The sky. Its colours follow the visitor's real clock (plus any offset picked on the slider).
+ * Day: clouds drift. Sunset: the clouds catch the light. Night: stars and the odd shooting star.
+ *
+ * Exposes onSky(cb) so the page can follow the hour (phase lines, ink colour, wonders).
+ */
+
+import { createConstellations } from './constellations';
+import { drawDeep, makeDeepSky, quietDepth, type DeepSky } from './deep';
+
+// ───────── palette by hour ─────────
+// top / mid / horizon of the sky; cloud top / cloud underside / cloud opacity; star opacity; ink (0 dark text, 1 light text)
+// optional, for the colourful hours: s1 / s2 = two extra bands in the seam between mid and horizon, sA = how much of them
+// (0 = the plain mid→horizon blend); rim = warm gold where the clouds face the sun; shade = a blue-lavender shadow under each cloud
+type Key = {
+  h: number; top: string; mid: string; hor: string; cTop: string; cBot: string; cA: number; stars: number; ink: number;
+  s1?: string; s2?: string; sA?: number; rim?: number; shade?: number;
+};
+
+const KEYS: Key[] = [
+  { h: 0,    top: '#060A17', mid: '#0C142C', hor: '#18223F', cTop: '#2A3555', cBot: '#232D4A', cA: 0.1,  stars: 1,    ink: 1 },
+  { h: 4.5,  top: '#0A1128', mid: '#16234A', hor: '#2E3F66', cTop: '#2E3B60', cBot: '#36456C', cA: 0.18, stars: 0.85, ink: 1 },
+  // First Light: the most pastel hour of the day. A sleepy lavender haze in the seam, a peach-apricot horizon,
+  // and a little pale gold where the clouds catch the first sun
+  { h: 5.6,  top: '#22335E', mid: '#6A7FA8', hor: '#F0B795', cTop: '#A3A2C6', cBot: '#F1C29C', cA: 0.55, stars: 0.2,  ink: 1,
+    s1: '#A99CCB', s2: '#E5B0AE', sA: 0.55, rim: 0.3 },
+  { h: 6.4,  top: '#4A78B4', mid: '#A3BEDD', hor: '#F8CDAD', cTop: '#F4F1F0', cBot: '#F3C9B0', cA: 0.8,  stars: 0,    ink: 0,
+    s1: '#CDC3E6', s2: '#F4C6BC', sA: 0.5, rim: 0.32 },
+  // 07:35 pinned exactly as it was (Mintra and พี่เมฆ love it: bright sky, a little sunrise peach left at the bottom)
+  { h: 7.58, top: '#417BBE', mid: '#91BBE3', hor: '#F4D9C7', cTop: '#FDFDFC', cBot: '#EFDACC', cA: 0.883, stars: 0, ink: 0 },
+  { h: 8,    top: '#3F7CC0', mid: '#8DBAE4', hor: '#F4DCCB', cTop: '#FFFFFF', cBot: '#EEDDD2', cA: 0.9,  stars: 0,    ink: 0 },
+  // Daylight: clear after-rain sky. The middle leans ~6% towards aqua; a thin blue-lavender shadow under the clouds
+  { h: 9.5,  top: '#3D7AC0', mid: '#7DB4E0', hor: '#CFE3F2', cTop: '#FFFFFF', cBot: '#D6DEF2', cA: 0.92, stars: 0,    ink: 0, shade: 0.3 },
+  { h: 12,   top: '#2F6DB7', mid: '#6CAADE', hor: '#BCDAF0', cTop: '#FFFFFF', cBot: '#D2DBF1', cA: 0.92, stars: 0,    ink: 0, shade: 0.32 },
+  // Afternoon: the low yellow becomes champagne / warm ivory, and a soft lilac-grey seam stops blue + yellow turning green
+  { h: 15.5, top: '#2E66A9', mid: '#74A2CF', hor: '#EEDAB6', cTop: '#FFFBF0', cBot: '#EBD7B2', cA: 0.9,  stars: 0,    ink: 0,
+    s1: '#B4BCD8', s2: '#E6D3C2', sA: 0.5, shade: 0.18 },
+  // Golden Hour: muted blue → lavender → peach-pink → apricot → warm gold at the horizon
+  { h: 17.2, top: '#2D5590', mid: '#7B90BC', hor: '#F2BF74', cTop: '#F4E2C0', cBot: '#EDAA5C', cA: 0.88, stars: 0,    ink: 0,
+    s1: '#AA9CC9', s2: '#EDAFA2', sA: 0.6, rim: 0.28 },
+  { h: 18,   top: '#24406F', mid: '#5E6C9A', hor: '#F0A24A', cTop: '#A9A3C2', cBot: '#F09A48', cA: 0.86, stars: 0,    ink: 1,
+    s1: '#9483B6', s2: '#E1978F', sA: 0.65, rim: 0.3 },
+  { h: 18.6, top: '#172A52', mid: '#344770', hor: '#D9703A', cTop: '#56618A', cBot: '#D4743C', cA: 0.75, stars: 0.1,  ink: 1,
+    s1: '#6C5F94', s2: '#C47A72', sA: 0.5, rim: 0.15 },
+  // 18:50 pinned exactly as it was (the lonely, lovely one)
+  { h: 18.83, top: '#15264C', mid: '#2F426B', hor: '#AB6A53', cTop: '#4D5982', cBot: '#A76A50', cA: 0.668, stars: 0.182, ink: 1 },
+  { h: 19.2, top: '#111E40', mid: '#243762', hor: '#4E5D86', cTop: '#3C4A72', cBot: '#4A5578', cA: 0.5,  stars: 0.35, ink: 1 },
+  { h: 20,   top: '#0B1430', mid: '#172447', hor: '#283A64', cTop: '#26335A', cBot: '#2B3962', cA: 0.25, stars: 0.8,  ink: 1 },
+  { h: 22,   top: '#070C1D', mid: '#0F1834', hor: '#1C2848', cTop: '#252F50', cBot: '#232C4A', cA: 0.12, stars: 1,    ink: 1 },
+];
+
+type RGB = [number, number, number];
+const hex = (s: string): RGB => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+const PAL = KEYS.map((k) => {
+  const rMid = hex(k.mid), rHor = hex(k.hor);
+  return {
+    ...k, rTop: hex(k.top), rMid, rHor, rCT: hex(k.cTop), rCB: hex(k.cBot),
+    // with no seam colours the extra bands sit exactly on the plain blend, so those hours look as before
+    rS1: k.s1 ? hex(k.s1) : null, rS2: k.s2 ? hex(k.s2) : null,
+    sA: k.sA ?? 0, rim: k.rim ?? 0, shade: k.shade ?? 0,
+  };
+});
+export const SEAM1 = 0.74, SEAM2 = 0.88; // where the extra bands sit (0 top … 1 horizon); mid stays at 0.58
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const css = (c: RGB, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+export interface SkyState {
+  hour: number;
+  top: RGB; mid: RGB; hor: RGB;
+  cTop: RGB; cBot: RGB; cA: number;
+  s1: RGB; s2: RGB; rim: number; shade: number;
+  stars: number;
+  ink: number;
+}
+
+type Pal = (typeof PAL)[number];
+/** a seam band's colour for one key: the plain mid→horizon blend at that height, pulled towards its own colour by sA */
+function seamOf(k: Pal, pos: number, col: RGB | null): RGB {
+  const plain = mix(k.rMid, k.rHor, (pos - 0.58) / 0.42);
+  return col ? mix(plain, col, k.sA) : plain;
+}
+
+export function skyAt(hour: number): SkyState {
+  const h = ((hour % 24) + 24) % 24;
+  let i = PAL.length - 1;
+  for (let k = 0; k < PAL.length; k++) if (PAL[k].h <= h) i = k;
+  const a = PAL[i];
+  const b = PAL[(i + 1) % PAL.length];
+  const span = (b.h <= a.h ? b.h + 24 : b.h) - a.h;
+  const t = smooth(Math.min(1, Math.max(0, (h - a.h) / span)));
+  return {
+    hour: h,
+    top: mix(a.rTop, b.rTop, t), mid: mix(a.rMid, b.rMid, t), hor: mix(a.rHor, b.rHor, t),
+    cTop: mix(a.rCT, b.rCT, t), cBot: mix(a.rCB, b.rCB, t), cA: lerp(a.cA, b.cA, t),
+    s1: mix(seamOf(a, SEAM1, a.rS1), seamOf(b, SEAM1, b.rS1), t),
+    s2: mix(seamOf(a, SEAM2, a.rS2), seamOf(b, SEAM2, b.rS2), t),
+    rim: lerp(a.rim, b.rim, t), shade: lerp(a.shade, b.shade, t),
+    stars: lerp(a.stars, b.stars, t),
+    ink: lerp(a.ink, b.ink, t),
+  };
+}
+
+// ───────── clock: real time + the slider's offset ─────────
+let offsetMin = 0;
+export const clock = {
+  /** hour of day, decimal, in the visitor's own time zone */
+  hour(): number {
+    const d = new Date();
+    const m = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 + offsetMin;
+    return (((m % 1440) + 1440) % 1440) / 60;
+  },
+  /** jump to a minute of the day; time keeps moving from there */
+  setMinute(min: number) {
+    const d = new Date();
+    const now = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    offsetMin = min - now;
+  },
+  reset() { offsetMin = 0; },
+  get isNow() { return Math.abs(offsetMin) < 0.5; },
+};
+
+/** the constellations (one at a time, at night); the page can ask them to hold while it speaks */
+export const constellations = createConstellations();
+
+const listeners: ((s: SkyState) => void)[] = [];
+export const onSky = (cb: (s: SkyState) => void) => listeners.push(cb);
+/**
+ * A soft place where the clouds thin out as they pass (version B: behind the white smile and its words).
+ * page.ts sets the centre and size in CSS px and how much to thin (0…1); the sky eases towards it.
+ */
+export const cloudClear = { x: 0, y: 0, rx: 0, ry: 0, target: 0, a: 0 };
+/** if a tap at (x, y) caught a shooting star still crossing (or melting): where its head is, and ms until it's gone */
+let catchShoot: (x: number, y: number, peek?: boolean) => { x: number; y: number; left: number } | null = () => null;
+export const shootingStarAt = (x: number, y: number) => catchShoot(x, y);
+
+// ───────── canvas ─────────
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+interface Cloud { sprite: HTMLCanvasElement; shadow: HTMLCanvasElement; x: number; y: number; w: number; h: number; speed: number; wonder?: HTMLElement }
+interface Star { x: number; y: number; r: number; tw: number; ph: number; base: number }
+interface Shoot {
+  x: number; y: number; dx: number; dy: number; life: number; travel: number; melt: number;
+  /** caught: real ms since the tap, and how fast its life runs during the wink (< 1 if caught late, so the wink is seen whole) */
+  caught?: number; rate?: number;
+}
+
+export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[]) {
+  const ctx = canvas.getContext('2d')!;
+  const layer = document.createElement('canvas'); // clouds are drawn white here, then tinted in one go
+  const lctx = layer.getContext('2d')!;
+  let W = 0, H = 0, dpr = 1;
+  let clouds: Cloud[] = [];
+  let stars: Star[] = [];
+  const shoots: Shoot[] = [];
+  let bow: HTMLCanvasElement | null = null; // the rainbow, drawn once per size
+  let bowR = 0;
+  let nebula: HTMLCanvasElement | null = null; // a very faint nebula, hidden in one corner at night
+  const nebulaLeft = Math.random() < 0.5; // which upper corner: picked once per visit
+  let deep: DeepSky | null = null; // the Quiet Hours: what you see further out, late at night
+  let nextShoot = performance.now() + rand(3000, 7000);
+  const WINK = 900; // the caught star's wink, ms
+  // a tap anywhere along a live shooting star (its head or the trail behind it) catches it; generous for fingers
+  catchShoot = (px, py, peek = false) => {
+    for (const sh of shoots) {
+      if (sh.caught !== undefined) continue; // each one carries one wish
+      const pos = (u: number) => {
+        const k = Math.sin((Math.min(1, Math.max(0, u)) * Math.PI) / 2);
+        return [sh.x + sh.dx * k, sh.y + sh.dy * k];
+      };
+      const u = sh.life / sh.travel;
+      const [hx, hy] = pos(u);
+      const [tx, ty] = pos(Math.min(u, 1) - 0.3);
+      // distance from the tap to the head–tail segment
+      const vx = hx - tx, vy = hy - ty, len2 = vx * vx + vy * vy || 1;
+      const t = Math.max(0, Math.min(1, ((px - tx) * vx + (py - ty) * vy) / len2));
+      if (Math.hypot(px - (tx + vx * t), py - (ty + vy * t)) < 40) {
+        const rem = sh.travel + sh.melt - sh.life;
+        // caught late (it would be gone before the 0.9 s wink ends): slow its life a little during the wink
+        const rate = Math.min(1, Math.max(0.25, (rem - 250) / WINK));
+        if (!peek) { sh.caught = 0; sh.rate = rate; }
+        return { x: hx, y: hy, left: rate < 1 ? WINK + Math.max(0, rem - WINK * rate) : rem };
+      }
+    }
+    return null;
+  };
+
+  /** one soft blob; sx stretches it sideways (wisps) */
+  function blob(g: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, sx = 1) {
+    g.save();
+    g.translate(x, y);
+    g.scale(sx, 1);
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, r);
+    grad.addColorStop(0, `rgba(255,255,255,${a})`);
+    grad.addColorStop(0.45, `rgba(255,255,255,${a * 0.6})`);
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+
+  /**
+   * Clouds are many small, see-through blobs instead of a few round puffs,
+   * then nibbled at the edges so no two outlines are alike.
+   */
+  function makeSprite(w: number, h: number, wisp: boolean): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * dpr);
+    c.height = Math.ceil(h * dpr);
+    const g = c.getContext('2d')!;
+    g.scale(dpr, dpr);
+    const bell = () => (Math.random() + Math.random() + Math.random()) / 3; // leans to the middle
+
+    if (wisp) {
+      // a long, thin streak that bends a little
+      const k = rand(0.6, 1.6), ph = rand(0, Math.PI * 2), tilt = rand(-0.12, 0.12);
+      const n = 55 + Math.floor(Math.random() * 30);
+      for (let i = 0; i < n; i++) {
+        const u = Math.random();
+        const thick = Math.pow(Math.sin(Math.PI * u), 0.8);
+        const x = w * (0.06 + 0.88 * u);
+        const y = h * (0.5 + Math.sin(u * Math.PI * k + ph) * 0.16 + (u - 0.5) * tilt) + rand(-0.12, 0.12) * h * thick;
+        blob(g, x, y, h * rand(0.1, 0.26) * (0.4 + thick * 0.6), rand(0.07, 0.2), rand(2.2, 4));
+      }
+    } else {
+      // a loose heap: denser and taller in the middle, frayed towards the sides
+      const n = 60 + Math.floor(Math.random() * 40);
+      const lean = rand(-0.12, 0.12);
+      for (let i = 0; i < n; i++) {
+        const u = Math.min(1, Math.max(0, bell() + lean * (Math.random() - 0.3)));
+        const p = Math.pow(Math.sin(Math.PI * u), 0.75);
+        const x = w * (0.06 + 0.88 * u);
+        const y = h * 0.74 - Math.pow(Math.random(), 1.4) * h * 0.55 * p + rand(-0.04, 0.04) * h;
+        blob(g, x, y, h * rand(0.07, 0.2) * (0.45 + p * 0.65), rand(0.1, 0.28), rand(1, 1.6));
+      }
+      // stray bits drifting off the edges
+      const bits = 14 + Math.floor(Math.random() * 12);
+      for (let i = 0; i < bits; i++) {
+        const side = Math.random() < 0.5 ? rand(0.02, 0.2) : rand(0.8, 0.98);
+        blob(g, w * side, h * rand(0.45, 0.85), h * rand(0.04, 0.1), rand(0.05, 0.14), rand(1.4, 2.8));
+      }
+    }
+
+    // nibble the outline only (never the middle): soft bites along the top edge and the ends
+    g.globalCompositeOperation = 'destination-out';
+    const bites = 10 + Math.floor(Math.random() * 10);
+    for (let i = 0; i < bites; i++) {
+      const u = Math.random();
+      const x = w * (0.06 + 0.88 * u);
+      let y: number;
+      if (wisp) {
+        y = h * (Math.random() < 0.5 ? rand(0.08, 0.28) : rand(0.72, 0.92));
+      } else {
+        const p = Math.pow(Math.sin(Math.PI * u), 0.75);
+        y = h * 0.74 - h * 0.55 * p - h * rand(0.02, 0.1); // just above the heap's top
+      }
+      blob(g, x, y, h * rand(0.05, 0.11), rand(0.18, 0.4), wisp ? rand(2, 3.5) : rand(1, 1.8));
+    }
+    g.globalCompositeOperation = 'source-over';
+    return c;
+  }
+
+  function build() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    layer.width = canvas.width;
+    layer.height = canvas.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const scale = Math.min(1.25, Math.max(0.55, W / 1200));
+    const n = Math.round(Math.min(10, Math.max(5, W / 170)));
+    clouds = [];
+    for (let i = 0; i < n; i++) {
+      const wisp = Math.random() < 0.4;
+      const w = (wisp ? rand(280, 560) : rand(220, 460)) * scale;
+      const h = w * (wisp ? rand(0.16, 0.24) : rand(0.36, 0.5));
+      const y = rand(0.06, 0.62) * H;
+      const sprite = makeSprite(w, h, wisp);
+      clouds.push({ sprite, shadow: makeShadow(sprite), x: rand(-w, W), y, w, h, speed: rand(3.5, 9) * (0.6 + (y / H) * 0.8) * scale });
+    }
+    // a few clouds carry a hidden sparkle
+    cloudWonders.forEach((el, i) => {
+      // spread over different clouds, never two on one
+      const c = clouds[Math.floor(((i + 0.5) * clouds.length) / cloudWonders.length)];
+      if (c) c.wonder = el;
+    });
+
+    const count = Math.round((W * H) / 5200);
+    stars = [];
+    for (let i = 0; i < count; i++) {
+      const big = Math.random() < 0.08;
+      stars.push({
+        x: Math.random() * W,
+        y: Math.pow(Math.random(), 1.35) * H * 0.92, // a few more near the top
+        r: big ? rand(1, 1.5) : rand(0.35, 0.9),
+        tw: rand(0.4, 1.4),
+        ph: rand(0, Math.PI * 2),
+        base: big ? rand(0.75, 1) : rand(0.3, 0.75),
+      });
+    }
+
+    bow = makeRainbow();
+    nebula = makeNebula();
+    deep = makeDeepSky(W, H, dpr, nebulaLeft);
+  }
+
+  /**
+   * A faint, lopsided cloud of lavender, violet and a little teal, made of many soft blobs
+   * along a tilted band so it reads as gas, not a circle. No pink.
+   */
+  function makeNebula(): HTMLCanvasElement {
+    const size = Math.round(Math.max(W, H) * 0.6);
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.round(size * Math.min(dpr, 1.5));
+    const g = c.getContext('2d')!;
+    g.scale(c.width / size, c.height / size);
+    g.globalCompositeOperation = 'lighter';
+    const hues: [number, number, number][] = [
+      [150, 132, 232], // lavender
+      [112, 92, 204], // violet
+      [84, 112, 214], // soft blue
+      [70, 162, 178], // a touch of teal
+    ];
+    const tilt = rand(-0.5, -0.2);
+    for (let i = 0; i < 44; i++) {
+      const t = rand(-1, 1); // position along the band
+      const along = t * size * 0.32;
+      const across = rand(-1, 1) * size * 0.09 * (1 - Math.abs(t) * 0.5);
+      const x = size / 2 + along * Math.cos(tilt) - across * Math.sin(tilt);
+      const y = size / 2 + along * Math.sin(tilt) + across * Math.cos(tilt);
+      const r = rand(0.06, 0.16) * size * (1 - Math.abs(t) * 0.4);
+      let [cr, cg, cb] = hues[i % 7 === 6 ? 3 : Math.floor(Math.random() * 3)];
+      let a = rand(0.03, 0.08);
+      // warmer towards the edges of the haze only (~12%), like the nebula on Mintra's desktop;
+      // the alpha is eased down to match, so the cloud warms up without getting brighter
+      const edgeK = Math.max(0, (Math.abs(t) - 0.45) / 0.55) * 0.45;
+      if (edgeK > 0) {
+        const lum0 = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
+        cr = cr + (240 - cr) * edgeK;
+        cg = cg + (188 - cg) * edgeK;
+        cb = cb + (176 - cb) * edgeK;
+        a *= lum0 / (0.2126 * cr + 0.7152 * cg + 0.0722 * cb);
+      }
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, `rgba(${cr},${cg},${cb},${a})`);
+      grad.addColorStop(0.5, `rgba(${cr},${cg},${cb},${a * 0.45})`);
+      grad.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    // fade the whole thing out towards its edges so it has no visible border
+    g.globalCompositeOperation = 'destination-in';
+    const edge = g.createRadialGradient(size / 2, size / 2, size * 0.15, size / 2, size / 2, size / 2);
+    edge.addColorStop(0, 'rgba(0,0,0,1)');
+    edge.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = edge;
+    g.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  /** the cloud's own shape, fading in towards its underside: used for a thin blue-lavender shadow by day */
+  function makeShadow(sprite: HTMLCanvasElement): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = sprite.width;
+    c.height = sprite.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(sprite, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    const grad = g.createLinearGradient(0, c.height * 0.35, 0, c.height * 0.85);
+    grad.addColorStop(0, 'rgba(150,158,214,0)');
+    grad.addColorStop(1, 'rgba(150,158,214,1)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+
+  /** a soft rainbow arc; its feet dissolve before they reach the ground */
+  function makeRainbow(): HTMLCanvasElement {
+    bowR = Math.max(W * 0.55, H * 0.8);
+    const band = bowR * 0.1; // a little wider, so each colour has room to be itself (still soft-edged)
+    const size = Math.ceil(bowR + band);
+    const c = document.createElement('canvas'); // 1x is plenty for something this soft
+    c.width = size * 2;
+    c.height = size;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(size, size, bowR - band, size, size, bowR + band);
+    // ~15% more saturated than before, and each colour holds a little plateau so they separate, still blending softly
+    const bands: [number, string][] = [
+      [0, 'rgba(132,110,222,0)'],
+      [0.1, 'rgba(132,110,222,0.55)'], // violet
+      [0.16, 'rgba(132,110,222,0.55)'],
+      [0.27, 'rgba(70,156,240,0.6)'], // blue
+      [0.32, 'rgba(70,156,240,0.6)'],
+      [0.43, 'rgba(104,208,124,0.6)'], // green
+      [0.48, 'rgba(104,208,124,0.6)'],
+      [0.59, 'rgba(250,222,92,0.66)'], // yellow
+      [0.64, 'rgba(250,222,92,0.66)'],
+      [0.75, 'rgba(248,158,70,0.6)'], // orange
+      [0.8, 'rgba(248,158,70,0.6)'],
+      [0.9, 'rgba(238,96,74,0.5)'], // red
+      [1, 'rgba(238,96,74,0)'],
+    ];
+    for (const [o, col] of bands) grad.addColorStop(o, col);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'destination-in';
+    const feet = g.createLinearGradient(0, 0, 0, size);
+    feet.addColorStop(0, 'rgba(0,0,0,1)');
+    feet.addColorStop(0.3, 'rgba(0,0,0,0.7)');
+    feet.addColorStop(0.62, 'rgba(0,0,0,0)');
+    g.fillStyle = feet;
+    g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+
+  function rainbow(s: SkyState) {
+    // only in the bright middle of the day, fading in after 8:30 and out before 16:30
+    const h = s.hour;
+    const a = smooth(Math.min(1, Math.max(0, (h - 8.5) / 1.5))) * smooth(Math.min(1, Math.max(0, (16.5 - h) / 1.5))) * 0.23; // was 0.2
+    if (a < 0.005 || !bow) return;
+    // stands across the sky from the sun
+    const q = Math.min(1, Math.max(0, (h - 5.8) / (18.7 - 5.8)));
+    const cx = W * (0.86 - 0.72 * q);
+    const cy = H * 1.1;
+    const size = bow.height;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.drawImage(bow, cx - size, cy - size, size * 2, size);
+    ctx.restore();
+  }
+
+  /** a four-point sparkle with a soft glow */
+  function twinkle(x: number, y: number, r: number, a: number, spin: number) {
+    if (r < 0.2 || a < 0.01) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(spin);
+    ctx.globalAlpha = a;
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.6);
+    glow.addColorStop(0, 'rgba(255,244,214,0.55)');
+    glow.addColorStop(1, 'rgba(255,244,214,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgb(255,250,238)';
+    ctx.beginPath();
+    const n = r * 0.16;
+    ctx.moveTo(0, -r);
+    ctx.quadraticCurveTo(n, -n, r, 0);
+    ctx.quadraticCurveTo(n, n, 0, r);
+    ctx.quadraticCurveTo(-n, n, -r, 0);
+    ctx.quadraticCurveTo(-n, -n, 0, -r);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function sun(s: SkyState) {
+    // a soft glow that rises on the left at ~6:00 and sets on the right at ~18:40
+    const rise = 5.8, set = 18.7;
+    const p = (s.hour - rise) / (set - rise);
+    if (p < -0.06 || p > 1.06) return;
+    const q = Math.min(1, Math.max(0, p));
+    const x = W * (0.12 + 0.76 * q);
+    const y = H * (1.02 - Math.sin(Math.PI * q) * 0.78);
+    const low = 1 - Math.sin(Math.PI * q); // 1 at the horizon
+    const fade = Math.min(1, (0.06 - Math.abs(p - Math.min(1, Math.max(0, p)))) / 0.06);
+    const warm: RGB = mix([255, 244, 214], [242, 160, 72], smooth(low));
+    const r = Math.max(W, H) * lerp(0.28, 0.55, low);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const a = lerp(0.28, 0.55, low) * fade;
+    g.addColorStop(0, css(warm, a));
+    g.addColorStop(0.08, css(warm, a * 0.8));
+    g.addColorStop(0.4, css(warm, a * 0.25));
+    g.addColorStop(1, css(warm, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function frame(now: number, dt: number) {
+    const s = skyAt(clock.hour());
+    const still = reduced();
+
+    // sky
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, css(s.top));
+    g.addColorStop(0.58, css(s.mid));
+    g.addColorStop(SEAM1, css(s.s1));
+    g.addColorStop(SEAM2, css(s.s2));
+    g.addColorStop(1, css(s.hor));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // the hidden nebula: only on a properly dark sky, very faint, breathing very slowly
+    if (nebula && s.stars > 0.3) {
+      const dark = Math.min(1, (s.stars - 0.3) / 0.6);
+      const breathe = still ? 1 : 0.85 + 0.15 * Math.sin(now / 9000);
+      const size = Math.max(W, H) * 0.6;
+      const cx = nebulaLeft ? W * 0.16 : W * 0.8;
+      const cy = H * 0.14;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = 0.6 * dark * dark * breathe; // very faint: you only see it if you look
+      ctx.drawImage(nebula, cx - size / 2, cy - size / 2, size, size);
+      ctx.restore();
+    }
+
+    // the Quiet Hours: the later it gets, the further you can see (0 at 20:00 → 1 at midnight → 0 at 04:00)
+    if (deep) drawDeep(ctx, deep, quietDepth(clock.hour() * 60), now, still, W, H);
+
+    // stars
+    if (s.stars > 0.01) {
+      for (const st of stars) {
+        const tw = still ? 1 : 0.65 + 0.35 * Math.sin(now / 1000 * st.tw + st.ph);
+        ctx.fillStyle = `rgba(246,240,226,${(st.base * tw * s.stars).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // constellations in passing (brief §05): one group at a time, from 20:30 to 03:30
+    constellations.draw(ctx, W, H, clock.hour() * 60, quietDepth(clock.hour() * 60), dt, still);
+
+    // shooting stars, only when it's properly dark: quick enough to feel real, slow enough
+    // to make a wish (and to tap one). The head crosses in 3.4–3.9 s, then the tail melts away for 0.6–0.8 s.
+    if (!still && s.stars > 0.7) {
+      // don't pull the eye away while a constellation's line is being drawn: wait a moment
+      if (now > nextShoot && constellations.drawing) nextShoot = now + rand(2500, 4500);
+      if (now > nextShoot) {
+        const fromLeft = Math.random() < 0.5;
+        const dist = rand(0.24, 0.34) * Math.max(W, 700);
+        const ang = rand(0.3, 0.55);
+        shoots.push({
+          x: fromLeft ? rand(0.05, 0.45) * W : rand(0.55, 0.95) * W,
+          y: rand(0.05, 0.32) * H,
+          dx: (fromLeft ? 1 : -1) * Math.cos(ang) * dist,
+          dy: Math.sin(ang) * dist,
+          life: 0,
+          travel: rand(3400, 3900), // ~23% slower than before (2.6–3 s), so a finger can reach one in time
+          melt: rand(600, 800),
+        });
+        nextShoot = now + rand(6000, 20000); // a random breath between wishes
+      }
+    }
+    for (let i = shoots.length - 1; i >= 0; i--) {
+      const sh = shoots[i];
+      if (sh.caught !== undefined) sh.caught += dt;
+      const winking = sh.caught !== undefined && sh.caught < WINK;
+      sh.life += dt * (winking ? sh.rate ?? 1 : 1);
+      if (sh.life >= sh.travel + sh.melt && !winking) { shoots.splice(i, 1); continue; } // never cut off mid-wink
+      // the head glides with a gentle ease-out
+      const at = (u: number) => {
+        const v = Math.min(1, Math.max(0, u));
+        const k = Math.sin((v * Math.PI) / 2);
+        return [sh.x + sh.dx * k, sh.y + sh.dy * k];
+      };
+      const u = sh.life / sh.travel; // > 1 while the tail melts
+      const m = Math.min(1, Math.max(0, (sh.life - sh.travel) / sh.melt)); // 0 → 1 during the melt
+      const [hx, hy] = at(u);
+      // the tail trails ~30% of the path, and catches up to the head as it melts
+      // caught (t = real ms since the tap), everything riding along with the head:
+      //   0–120 head brightens · 120–280 the ✦ flare opens · 280–450 holds · 450–900 melts back into the head
+      //   then the star stays a touch brighter than usual until it's gone
+      const t = sh.caught ?? -1;
+      const c = t < 0 ? 0 : t < WINK ? smooth(Math.min(1, t / 120)) : 0.35 + 0.65 * (1 - smooth(Math.min(1, (t - WINK) / 300)));
+      const flare = t < 120 || t >= WINK ? 0 : t < 280 ? 1 - (1 - (t - 120) / 160) ** 2 : t < 450 ? 1 : 1 - smooth((t - 450) / 450);
+      // during the wink it shows whole, even if it was caught while melting
+      const winkVis = t < 0 ? 0 : t < WINK ? 1 : 1 - smooth(Math.min(1, (t - WINK) / 300));
+      const [tx, ty] = at(Math.min(u, 1) - 0.3 * (1 + 0.2 * c) * (1 - m)); // tail ~20% longer when caught
+      const fadeIn = Math.min(1, u / 0.12);
+      const tailA = Math.min(1, fadeIn * (1 - smooth(m)) * s.stars * (1 + 0.4 * c));
+      if (tailA > 0.003 && Math.hypot(hx - tx, hy - ty) > 0.5) {
+        const lg = ctx.createLinearGradient(hx, hy, tx, ty);
+        const tg = Math.round(236 - 8 * c), tb = Math.round(222 - 24 * c); // → champagne white with a touch of gold
+        lg.addColorStop(0, `rgba(255,${tg},${tb},${tailA * 0.9})`);
+        lg.addColorStop(0.35, `rgba(255,${tg - 6},${tb - 10},${tailA * 0.4})`);
+        lg.addColorStop(1, `rgba(255,${tg - 6},${tb - 10},0)`);
+        ctx.strokeStyle = lg;
+        ctx.lineWidth = 1.4 + 0.5 * c;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+      }
+      // a soft, peachy-white head; it lingers a breath longer than the tail
+      const headA = Math.max(fadeIn * (1 - smooth(Math.min(1, m * 1.15))), winkVis) * s.stars;
+      if (headA > 0.003) {
+        if (c > 0) {
+          // outer halo: soft pale gold, 22–28 px
+          const ro = 22 + 6 * Math.max(flare, c * 0.5);
+          const og = ctx.createRadialGradient(hx, hy, 0, hx, hy, ro);
+          og.addColorStop(0, `rgba(255,222,160,${headA * (0.1 * c + 0.14 * flare)})`);
+          og.addColorStop(1, 'rgba(255,222,160,0)');
+          ctx.fillStyle = og;
+          ctx.beginPath();
+          ctx.arc(hx, hy, ro, 0, Math.PI * 2);
+          ctx.fill();
+          // inner halo: champagne #FFE6B5, up to 2.5× the head
+          const ri = 5.5 * (1 + 1.5 * c);
+          const ig = ctx.createRadialGradient(hx, hy, 0, hx, hy, ri);
+          ig.addColorStop(0, `rgba(255,230,181,${headA * 0.45 * c})`);
+          ig.addColorStop(1, 'rgba(255,230,181,0)');
+          ctx.fillStyle = ig;
+          ctx.beginPath();
+          ctx.arc(hx, hy, ri, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // the head; caught, its core grows to 1.8× in warm white #FFFCF3
+        const r = 5.5 * (1 + 0.8 * c);
+        const glow = ctx.createRadialGradient(hx, hy, 0, hx, hy, r);
+        glow.addColorStop(0, c > 0 ? `rgba(255,252,243,${Math.min(1, headA * (1 + 0.3 * c))})` : `rgba(255,244,234,${headA})`);
+        glow.addColorStop(0.3, `rgba(255,226,206,${headA * 0.55})`);
+        glow.addColorStop(1, 'rgba(255,226,206,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(hx, hy, r, 0, Math.PI * 2);
+        ctx.fill();
+        // ✦ a four-point flare grows out of the head for a moment (~18 px across), then melts back in
+        if (flare > 0.003) {
+          const L = 9 * (0.45 + 0.55 * flare), w = L * 0.13;
+          ctx.save();
+          ctx.translate(hx, hy);
+          ctx.globalAlpha = headA * flare;
+          ctx.shadowColor = 'rgba(255,230,181,0.9)';
+          ctx.shadowBlur = 6;
+          ctx.fillStyle = '#fffcf3';
+          ctx.beginPath();
+          ctx.moveTo(0, -L);
+          ctx.quadraticCurveTo(w, -w, L, 0);
+          ctx.quadraticCurveTo(w, w, 0, L);
+          ctx.quadraticCurveTo(-w, w, -L, 0);
+          ctx.quadraticCurveTo(-w, -w, 0, -L);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      // and a tiny wink where it ends
+      if (m > 0) {
+        const w = Math.sin(Math.PI * m);
+        twinkle(hx, hy, w * 5.5, w * s.stars, m * 0.8);
+      }
+    }
+
+    rainbow(s);
+    sun(s);
+
+    // clouds: white shapes on their own layer, tinted top → underside, then laid over the sky
+    if (s.cA > 0.01) {
+      lctx.globalCompositeOperation = 'source-over';
+      lctx.clearRect(0, 0, W, H);
+      for (const c of clouds) {
+        if (!still) {
+          c.x += c.speed * dt / 1000;
+          if (c.x > W + 10) c.x = -c.w - rand(0, 120);
+        }
+        lctx.drawImage(c.sprite, c.x, c.y, c.w, c.h);
+      }
+      lctx.globalCompositeOperation = 'source-atop';
+      const tint = lctx.createLinearGradient(0, 0, 0, H * 0.75);
+      tint.addColorStop(0, css(s.cTop));
+      tint.addColorStop(1, css(s.cBot));
+      lctx.fillStyle = tint;
+      lctx.fillRect(0, 0, W, H);
+      // a thin blue-lavender shadow on the underside of each cloud (daylight), for a little depth
+      // (each cloud's own shape, so overlapping clouds never show a box edge)
+      if (s.shade > 0.01) {
+        lctx.globalAlpha = s.shade;
+        for (const c of clouds) lctx.drawImage(c.shadow, c.x, c.y, c.w, c.h);
+        lctx.globalAlpha = 1;
+      }
+      // pale warm gold where the clouds face the low sun (first light and golden hour)
+      if (s.rim > 0.01) {
+        const p = Math.min(1, Math.max(0, (s.hour - 5.8) / (18.7 - 5.8)));
+        const sx = W * (0.12 + 0.76 * p), sy = H * (1.02 - Math.sin(Math.PI * p) * 0.78);
+        const rg = lctx.createRadialGradient(sx, sy, 0, sx, sy, Math.max(W, H) * 0.9);
+        rg.addColorStop(0, `rgba(255,214,140,${s.rim.toFixed(3)})`);
+        rg.addColorStop(0.55, `rgba(255,214,140,${(s.rim * 0.4).toFixed(3)})`);
+        rg.addColorStop(1, 'rgba(255,214,140,0)');
+        lctx.fillStyle = rg;
+        lctx.fillRect(0, 0, W, H);
+      }
+      // thin the clouds softly where the white smile sits (version B by day); a wide feather so no edge shows
+      cloudClear.a += (cloudClear.target - cloudClear.a) * Math.min(1, dt / 900);
+      if (cloudClear.a > 0.005 && cloudClear.rx > 0) {
+        const k = cloudClear;
+        lctx.save();
+        lctx.globalCompositeOperation = 'destination-out';
+        lctx.translate(k.x, k.y);
+        lctx.scale(k.rx / k.ry, 1);
+        const cg = lctx.createRadialGradient(0, 0, 0, 0, 0, k.ry);
+        const ease = (t: number) => 1 - t * t * (3 - 2 * t); // smooth all the way to nothing
+        for (let i = 0; i <= 8; i++) {
+          const t = i / 8;
+          cg.addColorStop(t, `rgba(0,0,0,${(k.a * (t < 0.3 ? 1 : ease((t - 0.3) / 0.7))).toFixed(3)})`);
+        }
+        lctx.fillStyle = cg;
+        lctx.fillRect(-k.ry, -k.ry, k.ry * 2, k.ry * 2);
+        lctx.restore();
+      }
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = s.cA;
+      ctx.drawImage(layer, 0, 0);
+      ctx.restore();
+    } else if (!still) {
+      for (const c of clouds) {
+        c.x += c.speed * dt / 1000;
+        if (c.x > W + 10) c.x = -c.w - rand(0, 120);
+      }
+    }
+
+    // keep each cloud's hidden sparkle on its cloud
+    for (const c of clouds) {
+      if (!c.wonder) continue;
+      c.wonder.style.transform = `translate(${(c.x + c.w * 0.72).toFixed(1)}px, ${(c.y + c.h * 0.28).toFixed(1)}px)`;
+    }
+
+    for (const cb of listeners) cb(s);
+  }
+
+  let last = performance.now();
+  let raf = 0;
+  const loop = (now: number) => {
+    const dt = Math.min(100, now - last);
+    last = now;
+    frame(now, dt);
+    raf = requestAnimationFrame(loop);
+  };
+
+  build();
+  // local preview only (never in the built site): window.__shoot() sends a shooting star now
+  if (import.meta.env.DEV) (window as unknown as { __shoot: () => void }).__shoot = () => { nextShoot = 0; };
+  if (import.meta.env.DEV) (window as unknown as { __shootAt: unknown }).__shootAt = (x: number, y: number) => catchShoot(x, y, true);
+  if (import.meta.env.DEV) (window as unknown as { __shoots: unknown }).__shoots = shoots;
+  // local preview only: window.__constellation('lyra' | 'scorpius') starts one now
+  if (import.meta.env.DEV) (window as unknown as { __constellation: (id?: string) => void }).__constellation = (id) => constellations.startNow(id);
+  if (import.meta.env.DEV) (window as unknown as { __constellations: unknown }).__constellations = constellations;
+  if (import.meta.env.DEV) (window as unknown as { __cloudClear: unknown }).__cloudClear = cloudClear;
+  // local preview only: window.__cloudTo(x, y) parks the biggest cloud with its middle at (x, y), to test what sits on it
+  if (import.meta.env.DEV)
+    (window as unknown as { __cloudTo: (x: number, y: number) => void }).__cloudTo = (x, y) => {
+      const c = [...clouds].sort((p, q) => q.w * q.h - p.w * p.h)[0];
+      if (!c) return;
+      c.x = x - c.w / 2;
+      c.y = y - c.h / 2;
+      c.speed = 0;
+    };
+  let resizeT = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeT);
+    resizeT = window.setTimeout(() => {
+      // phones resize the height when the address bar slides; keep the same clouds and stars then
+      if (window.innerWidth === W && Math.abs(window.innerHeight - H) < 160) {
+        H = window.innerHeight;
+        canvas.height = Math.round(H * dpr);
+        layer.height = canvas.height;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      } else {
+        build();
+      }
+    }, 150);
+  });
+  raf = requestAnimationFrame(loop);
+  return () => cancelAnimationFrame(raf);
+}
+
+export { css, mix };
+export type { RGB };
