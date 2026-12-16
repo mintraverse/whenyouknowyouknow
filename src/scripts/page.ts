@@ -340,6 +340,29 @@ if (nameBtn && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
   window.setTimeout(glint, 35000 + Math.random() * 15000);
 }
 
+// ───────── the secret under the signature: a mission log ─────────
+// tap the signature: a short log fades in just above it and stays until it is closed:
+// the signature again, a tap anywhere else, or Escape. Nothing else in the sky changes.
+const sigBtn = $<HTMLButtonElement>('[data-sig]');
+const logEl = $('[data-log]');
+const setLog = (open: boolean) => {
+  if (!sigBtn || !logEl) return;
+  logEl.classList.toggle('is-open', open);
+  logEl.closest('.foot')?.classList.toggle('is-log', open); // phones: the smile steps aside for it
+  logEl.inert = !open; // folded: nothing in it to reach
+  sigBtn.setAttribute('aria-expanded', String(open));
+};
+setLog(false);
+sigBtn?.addEventListener('click', () => setLog(!logEl?.classList.contains('is-open')));
+document.addEventListener('click', (e) => {
+  if (!logEl?.classList.contains('is-open')) return;
+  if ((e.target as Element).closest('[data-sig], [data-log]')) return;
+  setLog(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && logEl?.classList.contains('is-open')) setLog(false);
+});
+
 // ───────── catch a shooting star ─────────
 // tap one while it's still crossing (or melting): it keeps going, a little brighter (sky.ts), carrying the wish
 // away with it; ~400 ms after it's gone, the wish comes up in the middle of the sky, line by line
@@ -792,7 +815,9 @@ onSky((s) => {
 
 // ───────── Smile Bloom (from mintraverse_ · little wonders) ─────────
 const SPARK = 'M12 1.5c.5 4.6 1.9 6.9 4.6 8.4 1.2.6 2.6 1 4.4 1.1-4.6.5-6.9 1.9-8.4 4.6-.6 1.2-1 2.6-1.1 4.4-.5-4.6-1.9-6.9-4.6-8.4C5.7 11 4.3 10.6 2.5 10.5c4.6-.5 6.9-1.9 8.4-4.6.6-1.2 1-2.6 1.1-4.4z';
-const BLOOM = ['#F2C46D', '#F7E3B0', '#E9A23B']; // gold, warm cream, amber
+const HEART = 'M12 20.3s-7.6-4.6-9-9.4C2 7.4 4.3 4.6 7.3 4.6c2 0 3.6 1.1 4.7 2.8 1.1-1.7 2.7-2.8 4.7-2.8 3 0 5.3 2.8 4.3 6.3-1.4 4.8-9 9.4-9 9.4z';
+// the same set as Little Wonders on mintraverse: soft gold, aqua splash, cosmic lavender, with a few little hearts
+const BLOOM = ['#F0CF7E', '#85E0D4', '#B4A7D6'];
 
 (function smile() {
   const wrap = $('[data-smile]');
@@ -831,9 +856,10 @@ function burst(origin: HTMLElement) {
   const count = 11 + Math.floor(Math.random() * 4);
   const step = (Math.PI * 2) / count;
   for (let i = 0; i < count; i++) {
+    const heart = Math.random() < 0.2;
     const colour = BLOOM[Math.floor(Math.random() * BLOOM.length)];
-    const medium = Math.random() < 0.45;
-    const size = medium ? rand(11, 14) : rand(6.5, 9);
+    const medium = !heart && Math.random() < 0.45;
+    const size = heart ? rand(8, 10.5) : medium ? rand(11, 14) : rand(6.5, 9);
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     el.setAttribute('viewBox', '0 0 24 24');
     el.setAttribute('width', String(size));
@@ -841,7 +867,7 @@ function burst(origin: HTMLElement) {
     el.setAttribute('aria-hidden', 'true');
     el.classList.add('bloom-particle');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', SPARK);
+    path.setAttribute('d', heart ? HEART : SPARK);
     path.setAttribute('fill', colour);
     el.append(path);
     el.style.filter = `drop-shadow(0 0 ${(size / 2.2).toFixed(1)}px ${colour})`;

@@ -1309,3 +1309,185 @@ a {
   .tag__name::after,
   .tag__name::before { animation: none; }
 }
+
+/* ───────── the secret under the signature: a mission log ─────────
+   No hand cursor, no underline: it looks like plain words. Hover lets a faint lavender light run
+   through the letters; a tap opens the log just above, a tap again (or anywhere else) closes it. */
+.signature__btn {
+  position: relative;
+  padding: 0.35rem 0.5rem;
+  margin: -0.35rem -0.5rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-shadow: inherit;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+.signature__btn::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0.35rem 0.5rem;
+  color: transparent;
+  text-shadow: none;
+  pointer-events: none;
+  opacity: 0;
+  /* like a thin aurora drifting across: lavender → a brief soft mint at the core → stardust → soft mint → lavender,
+     every edge melting into the next (band ~25% wider than the first version) */
+  background: linear-gradient(
+    100deg,
+    transparent 0 33.75%,
+    rgb(180 167 214 / 0.12) 37%,
+    rgb(180 167 214 / 0.35) 42%,
+    rgb(168 233 224 / 0.3) 46%,
+    rgb(168 233 224 / 0.45) 48%,
+    rgb(232 237 245 / 0.55) 50%,
+    rgb(168 233 224 / 0.45) 52%,
+    rgb(168 233 224 / 0.3) 54%,
+    rgb(180 167 214 / 0.35) 58%,
+    rgb(180 167 214 / 0.12) 63%,
+    transparent 66.25% 100%
+  );
+  background-size: 300% 100%;
+  background-position: 120% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+@media (hover: hover) {
+  .signature__btn:hover::after {
+    animation: sig-sheen 3.2s linear;
+  }
+}
+/* it drifts at one even pace, and fades in as it starts and out as it ends */
+@keyframes sig-sheen {
+  0% { background-position: 120% 0; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { background-position: -20% 0; opacity: 0; }
+}
+.signature__btn:focus { outline: none; }
+.signature__btn:focus-visible {
+  outline: 1px solid rgb(214 204 255 / 0.5);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* the log floats free of everything: the smile and the signature never move.
+   Desktop: it opens to the right of the signature, its last line on the signature's line.
+   Phones: it takes the smile's place for a while, and the smile fades back when it closes. */
+.sig {
+  position: relative;
+}
+.log {
+  position: absolute;
+  left: calc(100% + 28px);
+  bottom: -0.1rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 500ms ease-in-out;
+}
+.log.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.log__in {
+  display: grid;
+  justify-items: start;
+  text-align: left;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 0.7rem;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  font-variant-ligatures: none;
+  /* a faint lavender white, carried by the same ink and halo as the signature (page.ts) */
+  color: color-mix(in oklab, rgb(var(--sig-ink, var(--ink)) / var(--sig-a, 0.5)) 45%, rgb(226 220 255 / 0.82));
+  text-shadow: 0 0 14px rgb(var(--halo) / var(--sig-halo, 0.35));
+}
+.log__line {
+  margin: 0;
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity 700ms ease-in-out,
+    translate 700ms ease-out;
+}
+.log__gap { margin-top: 0.7rem; }
+.log.is-open .log__line { opacity: 1; translate: 0 0; }
+.log.is-open .log__line:nth-child(1) { transition-delay: 150ms; }
+.log.is-open .log__line:nth-child(2) { transition-delay: 450ms; }
+.log.is-open .log__line:nth-child(3) { transition-delay: 750ms; }
+.log.is-open .log__line:nth-child(4) { transition-delay: 1250ms; }
+/* closing: everything fades together, no stagger */
+.log:not(.is-open) .log__line { transition-duration: 300ms; transition-delay: 0ms; }
+.smile {
+  transition: opacity 600ms ease-in-out;
+}
+@media (max-width: 760px) {
+  .log {
+    left: 50%;
+    bottom: calc(100% + clamp(0.6rem, 2vh, 1.1rem));
+    translate: -50% 0;
+  }
+  /* the smile steps aside first; the log comes in as it goes */
+  .foot.is-log .smile {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .log.is-open { transition-delay: 250ms; }
+  .log.is-open .log__line:nth-child(1) { transition-delay: 400ms; }
+  .log.is-open .log__line:nth-child(2) { transition-delay: 700ms; }
+  .log.is-open .log__line:nth-child(3) { transition-delay: 1000ms; }
+  .log.is-open .log__line:nth-child(4) { transition-delay: 1500ms; }
+  .foot .log.is-open .log__star { animation-delay: 1900ms; }
+  /* closing: the log goes first, then the smile comes back */
+  .foot:not(.is-log) .smile { transition-delay: 250ms; }
+}
+/* she signed it again, by hand */
+.log__sign {
+  margin-top: 0.55rem;
+  font-family: var(--font-hand);
+  font-size: 1.15rem;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+.log__star {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  vertical-align: 0.1em;
+  fill: #fff1d6;
+  opacity: 0;
+  filter: drop-shadow(0 0 3px rgb(255 241 214 / 0.55));
+}
+/* one champagne wink, 400 ms after the handwriting arrives, then it stays still */
+.log.is-open .log__star {
+  animation: wish-star 1.6s ease-out 1650ms forwards;
+}
+/* the signature by day: just two soft layers (night keeps its own shadow) */
+[data-v='b'] .foot[data-b-lit] .signature {
+  text-shadow:
+    0 0 2px rgba(79, 100, 137, 0.35),
+    0 0 7px rgba(104, 108, 153, 0.2);
+}
+/* by day: the same words, just whiter (night stays as it is) */
+[data-v='b'] .foot[data-b-lit] .log__in {
+  color: color-mix(in oklab, rgb(255 252 247) 88%, rgb(226 220 255));
+  /* a soft muted-lavender glow, not the blue-grey one: no offset, no hard edge */
+  text-shadow:
+    0 0 2px rgb(112 100 160 / 0.55),
+    0 0 5px rgb(124 112 172 / 0.42),
+    0 0 12px rgb(140 128 186 / 0.3),
+    0 0 22px rgb(156 146 200 / 0.18);
+}
+@media (prefers-reduced-motion: reduce) {
+  .log,
+  .log__line,
+  .smile { transition: none !important; }
+  .log__line { translate: none; }
+  .signature__btn:hover::after { animation: none; }
+  .log.is-open .log__star { animation: none; opacity: 1; }
+}

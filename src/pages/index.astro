@@ -125,7 +125,18 @@ const stars = [0, 1, 2, 3];
           </p>
         </div>
 
-        <p class="signature">— me and the thing unsaid.</p>
+        <!-- the secret under the signature: a short mission log, opened and closed by the signature itself -->
+        <div class="sig" lang="en">
+          <div class="log" id="mission-log" data-log>
+            <div class="log__in">
+              <p class="log__line">// mission log · 15 december 2026</p>
+              <p class="log__gap log__line">09:48 · a little sky delivered.</p>
+              <p class="log__line">10:13 · a little kindness received.</p>
+              <p class="log__sign log__line">mission accomplished.&nbsp;<svg class="log__star" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z" /></svg></p>
+            </div>
+          </div>
+          <p class="signature"><button type="button" class="signature__btn" data-sig aria-expanded="false" aria-controls="mission-log" data-text="— me and the thing unsaid.">— me and the thing unsaid.</button></p>
+        </div>
       </div>
     </main>
 
