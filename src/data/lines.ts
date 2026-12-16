@@ -120,3 +120,18 @@ export const nameSecret = ['i hope the kindness you give', 'finds its way back t
  * only if the smile below hasn't been tapped yet. Never asked twice.
  */
 export const nudge = 'แล้วคุณล่ะคะ ยิ้มได้หรือยัง :)';
+
+/** the champagne star on top of the little Christmas tree (nights of 24 and 25 Dec only) */
+export const treetop = 'may all your little wishes come true.';
+
+/** the first words on 25 December, every visit, any time of day */
+export const christmas = 'merry christmas'; // a thin mint tree with a champagne star follows it (page.ts)
+
+/** the first words on 1 January, every visit, any time of day (two tiny fireworks follow the last line: page.ts) */
+export const newYear = ['another year, another sky.', 'happy new year'];
+
+/** the first words on 15 December (the mission log's day), every visit, any time of day (two shooting stars follow: page.ts) */
+export const missionDay = ['our little sky.', 'two shooting stars.'];
+
+/** tap the moon (full moon nights only): two lines beside it, the second after a little pause */
+export const moonLines = ['the moon reminds me of you.', 'beautiful, bright, and far away.'];

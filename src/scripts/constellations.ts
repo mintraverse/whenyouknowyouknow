@@ -12,7 +12,10 @@
  * on real seconds of the page being visible (dt), so a paused tab never "catches up".
  */
 
-type StarDef = { id: string; ra: number; dec: number; mag: number; warm?: boolean; cool?: boolean };
+import { isChristmasNight } from './nights';
+import { moonSky, moonVeil } from './moonlight';
+
+type StarDef = { id: string; ra: number; dec: number; mag: number; warm?: boolean; cool?: boolean; champagne?: boolean; mint?: boolean };
 type Layout = { cx: number; cy: number; size: number; rot: number };
 interface Group {
   id: string;
@@ -22,6 +25,10 @@ interface Group {
   haze?: boolean;
   desktop: Layout;
   phone: Layout;
+  /** drawn in its own unit box (x right, y down, −1…1) instead of from a star chart: the Christmas tree */
+  unit?: boolean;
+  /** only some nights (the tree), or every night but some (the Pleiades make room for it) */
+  tonight?: () => boolean;
 }
 
 const h = (hh: number, mm: number) => (hh + mm / 60) * 15; // right ascension → degrees
@@ -128,17 +135,52 @@ const PLEIADES: Group = {
   phone: { cx: 0.5, cy: 0.27, size: 0.13, rot: 0 },
 };
 
-const GROUPS: Group[] = [ORION, SCORPIUS, PLEIADES, CASSIOPEIA, LYRA];
+// ───────── a little Christmas tree, only on the nights of 24 and 25 December ─────────
+// not a real constellation: a few faint stars in tiers like a tree, a champagne star on top (tap it: page.ts).
+// It joins the cycle like any other group and takes the Pleiades' quiet spot for those two nights.
+const u = (id: string, x: number, y: number, mag = 3.9): StarDef => ({ id, ra: -x, dec: -y, mag });
+const TREE: Group = {
+  id: 'tree',
+  unit: true,
+  tonight: isChristmasNight,
+  stars: [
+    { ...u('top', 0, -1, 0.9), champagne: true },
+    u('l1', -0.3, -0.45), u('l1i', -0.12, -0.45, 4.3), u('r1i', 0.12, -0.45, 4.3), u('r1', 0.3, -0.45),
+    u('l2', -0.52, 0.08, 3.6), u('l2i', -0.24, 0.08, 4.3), u('r2i', 0.24, 0.08, 4.3), u('r2', 0.52, 0.08, 3.6),
+    u('l3', -0.76, 0.62, 3.4), u('r3', 0.76, 0.62, 3.4),
+    u('base', 0, 0.62, 4.6), u('trunk', 0, 0.9, 4.2),
+    // a few small soft-mint stars tucked among the branches, like little lights (no lines to them)
+    { ...u('m1', -0.06, -0.24, 3.8), mint: true },
+    { ...u('m2', 0.2, 0.3, 3.8), mint: true },
+    { ...u('m3', -0.34, 0.42, 3.9), mint: true },
+  ],
+  // the outline in tiers, from the top star round and back; a short trunk under the middle of the base
+  lines: [
+    ['top', 'l1'], ['l1', 'l1i'], ['l1i', 'l2'], ['l2', 'l2i'], ['l2i', 'l3'], ['l3', 'base'], ['base', 'r3'],
+    ['r3', 'r2i'], ['r2i', 'r2'], ['r2', 'r1i'], ['r1i', 'r1'], ['r1', 'top'], ['base', 'trunk'],
+  ],
+  desktop: { cx: 0.6, cy: 0.16, size: 0.15, rot: 0 },
+  phone: { cx: 0.5, cy: 0.215, size: 0.22, rot: 0 }, // clear of the words on a 320×568 phone too
+};
+PLEIADES.tonight = () => !isChristmasNight();
+
+const GROUPS: Group[] = [ORION, SCORPIUS, PLEIADES, CASSIOPEIA, LYRA, TREE];
 
 // ───────── geometry: project once, normalise to a unit box centred on 0 ─────────
-interface Shape { pts: Map<string, { x: number; y: number; mag: number; warm: boolean; cool: boolean }>; group: Group }
+interface Shape { pts: Map<string, { x: number; y: number; mag: number; warm: boolean; cool: boolean; champagne: boolean; mint: boolean }>; group: Group }
+const showing = (s: Shape) => !s.group.tonight || s.group.tonight();
 const shapes: Shape[] = GROUPS.map((g) => {
+  if (g.unit) {
+    // already in its own unit box
+    const pts = new Map(g.stars.map((st) => [st.id, { x: -st.ra, y: -st.dec, mag: st.mag, warm: false, cool: false, champagne: !!st.champagne, mint: !!st.mint }]));
+    return { pts, group: g };
+  }
   const ra0 = g.stars.reduce((s, st) => s + st.ra, 0) / g.stars.length;
   const dec0 = g.stars.reduce((s, st) => s + st.dec, 0) / g.stars.length;
   const cosd = Math.cos((dec0 * Math.PI) / 180);
   const raw = g.stars.map((st) => ({ ...st, x: -(st.ra - ra0) * cosd, y: -(st.dec - dec0) })); // east is left on the sky
   const ext = Math.max(...raw.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y))));
-  const pts = new Map(raw.map((p) => [p.id, { x: p.x / ext, y: p.y / ext, mag: p.mag, warm: !!p.warm, cool: !!p.cool }]));
+  const pts = new Map(raw.map((p) => [p.id, { x: p.x / ext, y: p.y / ext, mag: p.mag, warm: !!p.warm, cool: !!p.cool, champagne: false, mint: false }]));
   return { pts, group: g };
 });
 
@@ -215,8 +257,9 @@ export function createConstellations(): Constellations {
   let heldK = 0; // eased 0..1
 
   const pick = (): Shape => {
+    bag = bag.filter(showing); // the night may have changed since the bag was filled
     if (!bag.length) {
-      bag = [...shapes].sort(() => Math.random() - 0.5);
+      bag = shapes.filter(showing).sort(() => Math.random() - 0.5);
     }
     // never the same group twice in a row (across rounds of the bag, and after Lyra's midnight turn)
     if (bag.length > 1 && bag[0].group.id === last) bag.push(bag.shift()!);
@@ -272,6 +315,9 @@ export function createConstellations(): Constellations {
     draw(ctx, W, H, minute, depth, dt, still) {
       t += dt;
       heldK += ((held ? 1 : 0) - heldK) * Math.min(1, dt / 600);
+      // the moon's words: the lines behind them step back over ~1.2 s, and come back over ~2 s once the words go
+      const tk = moonSky.text.on ? 1 : 0;
+      moonSky.textK += (tk - moonSky.textK) * Math.min(1, dt / (tk ? 400 : 700));
       const win = constellationWindow(minute);
 
       // start the next group when it's time (never while the page is asking its question)
@@ -288,6 +334,7 @@ export function createConstellations(): Constellations {
       if (cur && win <= 0.01) cur = null; // dragged out of the night: just let them go
 
       for (const shape of shapes) {
+        if (!showing(shape) && !(cur && cur.shape === shape)) continue; // not tonight
         const { S, place } = placer(shape, W, H);
 
         // where this group is in its cycle (0 when it isn't the one being noticed)
@@ -316,10 +363,12 @@ export function createConstellations(): Constellations {
             lift *= 1 - 0.55 * heldK;
           }
           const base = (0.22 + 0.35 * bright) * win;
-          const a = Math.min(1, base + lift * (0.4 + 0.25 * bright) * win) * (0.6 + 0.4 * nearText(x, y, W, H));
+          // in the moonlight a star fades with its distance from the moon (never quite out: 15% stays)
+          const veil = moonVeil(x, y);
+          const a = Math.min(1, base + lift * (0.4 + 0.25 * bright) * win) * (0.6 + 0.4 * nearText(x, y, W, H)) * (0.15 + 0.85 * veil);
           if (a < 0.01) return;
           const r = 0.5 + 1.1 * bright + lift * 0.35;
-          const col = p.warm ? '255,206,170' : p.cool ? '226,234,255' : '246,242,232';
+          const col = p.champagne ? '255,230,181' : p.mint ? '168,233,224' : p.warm ? '255,206,170' : p.cool ? '226,234,255' : '246,242,232';
           if (lift > 0.05) {
             const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 5);
             glow.addColorStop(0, `rgba(${col},${(a * 0.35 * lift).toFixed(3)})`);
@@ -377,10 +426,12 @@ export function createConstellations(): Constellations {
               const A = place(shape.pts.get(a)!), B = place(shape.pts.get(b)!);
               const ex = A.x + (B.x - A.x) * f, ey = A.y + (B.y - A.y) * f;
               const g = ctx.createLinearGradient(A.x, A.y, ex, ey);
-              for (let j = 0; j <= 4; j++) {
-                const v = j / 4; // along the drawn part
+              // many stops: the line melts into the moonlight point by point, not all at once
+              const STOPS = moonSky.a > 0.001 ? 16 : 4;
+              for (let j = 0; j <= STOPS; j++) {
+                const v = j / STOPS; // along the drawn part
                 const px = A.x + (ex - A.x) * v, py = A.y + (ey - A.y) * v;
-                const al = lineA * nearText(px, py, W, H) * glowAt(k, v * f);
+                const al = lineA * nearText(px, py, W, H) * glowAt(k, v * f) * moonVeil(px, py);
                 g.addColorStop(v, `rgba(226,230,250,${Math.min(1, al).toFixed(3)})`);
               }
               ctx.strokeStyle = g;

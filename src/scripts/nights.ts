@@ -1,0 +1,53 @@
+/**
+ * Which night is it? Ordinary nights and special nights, from the visitor's own date.
+ * A night is named by its evening: before 06:00 still counts as the evening before.
+ */
+
+// the peak nights of the big meteor showers (approximate), the night of the mission log (15 Dec),
+// Christmas Eve and Christmas night, and New Year's Eve
+const SPECIAL_NIGHTS = new Set(['01-03', '04-22', '05-05', '08-12', '10-21', '11-17', '12-13', '12-14', '12-15', '12-24', '12-25', '12-31']);
+const CHRISTMAS_NIGHTS = new Set(['12-24', '12-25']);
+
+/** the evening this night belongs to, as MM-DD */
+const evening = () => {
+  const d = new Date();
+  if (d.getHours() < 6) d.setDate(d.getDate() - 1);
+  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// local preview only (see the dev hooks in sky.ts): pretend tonight is a certain evening, null = the real date
+let forced: string | null = null;
+export const forceEvening = (mmdd: string | null) => { forced = mmdd; };
+const tonight = () => forced ?? evening();
+
+export const isSpecialNight = () => SPECIAL_NIGHTS.has(tonight());
+export const isChristmasNight = () => CHRISTMAS_NIGHTS.has(tonight());
+/** the mission log night (15 Dec): its shooting star pairs are always mint + lavender */
+export const isMissionNight = () => tonight() === '12-15';
+
+// ───────── the calendar date (not the night): 25 December, 00:00–23:59 ─────────
+const today = () => {
+  const d = new Date();
+  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+let forcedDay: string | null = null; // local preview only (?day=12-25)
+export const forceDay = (mmdd: string | null) => { forcedDay = mmdd; };
+export const isChristmasDay = () => (forcedDay ?? today()) === '12-25';
+export const isNewYearDay = () => (forcedDay ?? today()) === '01-01';
+export const isMissionDay = () => (forcedDay ?? today()) === '12-15';
+
+// ───────── full moon nights (the evening nearest each full moon, Thai time) ─────────
+// worked out with Meeus' algorithm and checked against Starwalk / USNO (2026-12-16): within a minute
+const FULL_MOON_EVENINGS = new Set([
+  '2026-12-23', // full 24 Dec 08:28
+  '2027-01-22', '2027-02-20', '2027-03-22', '2027-04-20', '2027-05-20', '2027-06-18',
+  '2027-07-18', '2027-08-17', '2027-09-15', '2027-10-15', '2027-11-13', '2027-12-13',
+]);
+const eveningYMD = () => {
+  const d = new Date();
+  if (d.getHours() < 6) d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** tonight the moon is full (a pretend evening, ?night=MM-DD, matches that date in any year) */
+export const isFullMoonNight = () =>
+  forced ? [...FULL_MOON_EVENINGS].some((d) => d.endsWith(forced!)) : FULL_MOON_EVENINGS.has(eveningYMD());

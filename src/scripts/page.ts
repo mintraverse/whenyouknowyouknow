@@ -2,9 +2,19 @@
  * Everything around the sky: phase lines, ink colour, the time slider,
  * hidden wonders, Smile Bloom.
  */
-import { cloudOnly, nameSecret, nudge as NUDGE, phases, wish, wonders } from '../data/lines';
+import { christmas, cloudOnly, missionDay, moonLines, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
+import { forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isMissionDay, isNewYearDay } from './nights';
+
+// ───────── local preview only (never in the built site): pretend it's another night ─────────
+//   ?night=12-24        tonight is the evening of 24 Dec (MM-DD)
+//   ?day=12-25          today is 25 Dec (the calendar date: the Christmas / New Year (01-01) greeting)
+//   &at=22:00           move the sun / moon to this time
+//   &show=tree          start this constellation a few seconds in (tree, lyra, orion, …)
+const devQ = import.meta.env.DEV ? new URLSearchParams(location.search) : null;
+if (devQ?.get('night') && /^\d{2}-\d{2}$/.test(devQ.get('night')!)) forceEvening(devQ.get('night'));
+if (devQ?.get('day') && /^\d{2}-\d{2}$/.test(devQ.get('day')!)) forceDay(devQ.get('day')); // ?day=12-25: today's date
 import { isSecretMinute, starAt } from './constellations';
-import { clock, cloudClear, constellations, mix, mountSky, onSky, shootingStarAt, type RGB, type SkyState } from './sky';
+import { clock, cloudClear, constellations, mix, moonSky, mountSky, onSky, phaseCue, shootingStarAt, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
@@ -47,17 +57,26 @@ function paintInk(s: SkyState) {
   }
   // which hidden wonders can be found right now
   const night = Math.round(s.stars * 20) / 20;
-  if (night !== lastNight) {
-    lastNight = night;
+  const xmas = isChristmasNight() ? 1 : 0; // the tree's star (and the full moon) can come and go with the date, too
+  const full = isFullMoonNight() ? 1 : 0;
+  if (night + xmas * 10 + full * 100 !== lastNight) {
+    lastNight = night + xmas * 10 + full * 100;
     const dayA = Math.max(0, Math.min(1, (s.cA - 0.4) / 0.4)) * (1 - s.stars);
     starWonders.forEach((el) => setFindable(el, s.stars));
+    if (treeTop) setFindable(treeTop, isChristmasNight() ? s.stars : 0);
+    // the moon rises with the evening light and is gone a little before the stars at dawn
+    const moonA = full ? Math.max(0, Math.min(1, (s.stars - 0.08) / 0.82)) : 0;
+    // the moon answers a tap as long as it can be seen at all (from ~19:00, until it has all but gone at dawn);
+    // the stars wait until they are properly there (0.35)
+    if (moonEl) setFindable(moonEl, moonA, 0.12);
+    moonSky.a = moonA; // the small stars around it dim a little (sky.ts)
     cloudWonders.forEach((el) => setFindable(el, dayA));
   }
 }
 
-function setFindable(el: HTMLElement, a: number) {
+function setFindable(el: HTMLElement, a: number, from = 0.35) {
   el.style.setProperty('--seen', a.toFixed(2));
-  const on = a > 0.35;
+  const on = a > from;
   el.toggleAttribute('disabled', !on);
   el.tabIndex = on ? 0 : -1;
   el.toggleAttribute('aria-hidden', !on); // out of sight is out of the screen reader's list too
@@ -148,9 +167,19 @@ smileBtn?.addEventListener('click', smiled);
 $('[data-smile-ask]')?.addEventListener('click', smiled);
 listen?.addEventListener('animationend', () => smileBtn?.classList.remove('is-listening'));
 
+// the Christmas greeting: 2.2 s to fade in, ~5 s to read, then a 2 s fade out before the day's own words
+const GREET_HOLD = 60 + 2200 + 5000;
+// Christmas Day opens on the tree itself: it draws (0.3–2.7 s), its star winks (2.8 s), then it slides into place
+// after the words (4.2–6.2 s); the words come in once it's ~80% there (5.32 s, 2.2 s fade, clear at 7.52 s; a second
+// line 1.4 s behind), then stay ~5 s. New Year's fireworks do the same
+const introHold = (lines: number) => 7520 + (lines - 1) * 1400 + 5000;
+
 /** lines appear one by one, stay ~9 s, then the sky is quiet again */
-function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish') {
+let phaseOn = false; // a phase line is up (or on its way): the night's first shooting star waits for it to fade
+function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'greet', icon: 'tree' | 'fireworks' | 'stars' = 'tree', intro = false) {
   clearWhisper();
+  if (kind === 'phase') { phaseOn = true; phaseCue('in'); }
+  else if (phaseOn) { phaseOn = false; phaseCue('cancel'); } // cut short: the sky goes back to its own timing
   endNudge(false); // never two voices at once
   const old = whisper.querySelectorAll('.line');
   old.forEach((el) => el.classList.remove('is-in'));
@@ -158,7 +187,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish') {
   whisperT.push(window.setTimeout(() => {
     whisper.replaceChildren(...lines.map((text) => {
       const p = document.createElement('p');
-      p.className = `line line--${kind === 'wish' ? 'wonder' : kind}`;
+      p.className = `line line--${kind === 'wish' || kind === 'greet' ? 'wonder' : kind}`;
       if (/^[\x00-\x7f]*$/.test(text)) p.lang = 'en'; // English wonder lines get an English voice
       // Thai can break inside a word; only let lines break at the spaces between phrases
       // (a `|` in lines.ts is an invisible place to wrap)
@@ -185,8 +214,60 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish') {
       star.innerHTML = '<path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z"/>';
       ps[ps.length - 1].append('\u00a0', star);
     }
+    // the Christmas greeting ends on a little tree drawn in thin mint lines, its champagne star breathing softly
+    if (kind === 'greet' && ps.length && icon === 'tree') {
+      const tree = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      tree.setAttribute('class', 'greet-tree');
+      tree.setAttribute('viewBox', '0 0 20 24');
+      tree.setAttribute('aria-hidden', 'true');
+      tree.innerHTML =
+        '<path class="greet-tree__tree" pathLength="1" d="M10 6.2 6.8 10.6h1.8l-3.2 4.5h2.2l-3.4 5h11.6l-3.4-5h2.2l-3.2-4.5h1.8Z M10 20.1v2.9"/>' +
+        '<path class="greet-tree__star" d="M10 .4Q10.45 2.55 12.6 3 10.45 3.45 10 5.6 9.55 3.45 7.4 3 9.55 2.55 10 .4Z"/>';
+      ps[ps.length - 1].append('\u00a0', tree);
+    }
+    // the New Year greeting ends on two tiny fireworks: a bigger mint one, a smaller lavender one, champagne sparkles.
+    // Each pops softly soon after its line comes in, then again every 12–18 s (its own rhythm), fading back between
+    if (kind === 'greet' && ps.length && icon === 'fireworks') {
+      const fw = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      fw.setAttribute('class', 'greet-fw');
+      fw.setAttribute('viewBox', '0 0 20 20');
+      fw.setAttribute('aria-hidden', 'true');
+      fw.innerHTML =
+        '<circle class="greet-fw__core" cx="12.5" cy="7.5" r="1.1"/>' +
+        '<g class="greet-fw__big"><path pathLength="1" d="M12.50 5.30L12.50 1.50"/><path pathLength="1" d="M14.06 5.94L16.74 3.26"/><path pathLength="1" d="M14.70 7.50L18.50 7.50"/><path pathLength="1" d="M14.06 9.06L16.74 11.74"/><path pathLength="1" d="M12.50 9.70L12.50 13.50"/><path pathLength="1" d="M10.94 9.06L8.26 11.74"/><path pathLength="1" d="M10.30 7.50L6.50 7.50"/><path pathLength="1" d="M10.94 5.94L8.26 3.26"/></g>' +
+        '<g class="greet-fw__small"><path pathLength="1" d="M5.55 13.05L6.70 11.06"/><path pathLength="1" d="M6.10 14.00L8.40 14.00"/><path pathLength="1" d="M5.55 14.95L6.70 16.94"/><path pathLength="1" d="M4.45 14.95L3.30 16.94"/><path pathLength="1" d="M3.90 14.00L1.60 14.00"/><path pathLength="1" d="M4.45 13.05L3.30 11.06"/></g>' +
+        '<path class="greet-fw__spark" d="M17.6 14.60Q17.95 15.85 19.20 16.2Q17.95 16.55 17.6 17.80Q17.25 16.55 16.00 16.2Q17.25 15.85 17.6 14.60Z"/><path class="greet-fw__spark greet-fw__spark--b" d="M3.4 3.35Q3.67 4.32 4.65 4.6Q3.67 4.88 3.4 5.85Q3.12 4.88 2.15 4.6Q3.12 4.32 3.4 3.35Z"/>';
+      fw.style.setProperty('--fw-big', `${rand(12, 18).toFixed(1)}s`);
+      fw.style.setProperty('--fw-small', `${rand(12, 18).toFixed(1)}s`);
+      ps[ps.length - 1].append('\u00a0', fw);
+    }
+    // New Year's and Christmas Day's hello: the icon starts alone in the middle of the words' area, a little bigger,
+    // draws itself, then slides into its place after the words as they come in (CSS: .line.is-intro)
+    // 15 December: two shooting stars, a big mint four-point star with a thin curved tail, and a lavender one a little
+    // behind and below it, both tails fading away to the upper right
+    if (kind === 'greet' && ps.length && icon === 'stars') {
+      const ss = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      ss.setAttribute('class', 'greet-ss');
+      ss.setAttribute('viewBox', '0 0 24 20');
+      ss.setAttribute('aria-hidden', 'true');
+      const id = `ss${Math.random().toString(36).slice(2, 7)}`;
+      ss.innerHTML =
+        `<defs><linearGradient id="${id}a" gradientUnits="userSpaceOnUse" x1="8.6" y1="7.8" x2="21.5" y2="1.4"><stop offset="0" stop-color="#a8e9e0" stop-opacity=".95"/><stop offset="1" stop-color="#a8e9e0" stop-opacity="0"/></linearGradient>` +
+        `<linearGradient id="${id}b" gradientUnits="userSpaceOnUse" x1="14.8" y1="14" x2="23.6" y2="9.4"><stop offset="0" stop-color="#b4a7d6" stop-opacity=".95"/><stop offset="1" stop-color="#b4a7d6" stop-opacity="0"/></linearGradient></defs>` +
+        `<g class="greet-ss__one"><path class="greet-ss__tail" pathLength="1" stroke="url(#${id}a)" d="M8.6 7.8Q14.2 3.4 21.5 1.4"/><path class="greet-ss__star greet-ss__star--mint" d="M7 6.1Q7.68 8.82 10.4 9.5Q7.68 10.18 7 12.9Q6.32 10.18 3.6 9.5Q6.32 8.82 7 6.1Z"/></g>` +
+        `<g class="greet-ss__two"><path class="greet-ss__tail" pathLength="1" stroke="url(#${id}b)" d="M14.8 14Q18.8 10.6 23.6 9.4"/><path class="greet-ss__star greet-ss__star--lav" d="M13.6 12.8Q14.08 14.72 16 15.2Q14.08 15.68 13.6 17.6Q13.12 15.68 11.2 15.2Q13.12 14.72 13.6 12.8Z"/></g>`;
+      ps[ps.length - 1].append('\u00a0', ss);
+    }
+    const icon$ = ps.length ? ps[ps.length - 1].querySelector<SVGSVGElement>('.greet-tree, .greet-fw, .greet-ss') : null;
+    if (kind === 'greet' && intro && icon$ && !reduced()) {
+      ps.forEach((p) => p.classList.add('is-intro'));
+      const r = icon$.getBoundingClientRect();
+      const wb = whisper.getBoundingClientRect(); // the whole screen on desktop, left of the dial on phones
+      icon$.style.setProperty('--slide', `${(wb.left + wb.width / 2 - (r.left + r.width / 2)).toFixed(1)}px`);
+    }
     // phase lines and the name's secret come one line at a time; the wish's second line follows 700 ms behind
-    const gap = kind === 'wonder' ? 0 : kind === 'wish' ? 700 : 2200;
+    // (an intro greeting shows its lines at once: the icon draws itself first; the words' own timing is in the CSS)
+    const gap = kind === 'wonder' || (kind === 'greet' && intro && !reduced()) ? 0 : kind === 'wish' ? 700 : kind === 'greet' ? 1400 : 2200;
     ps.forEach((p, i) => whisperT.push(window.setTimeout(() => p.classList.add('is-in'), 60 + i * gap)));
     // +600 ms because the fade-in is now 2.2 s (was 1.6 s): the time it reads fully clear stays the same
     // the name's secret stays a little longer than anything else
@@ -195,8 +276,12 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish') {
       kind === 'phase' ? 9600 + (ps.length - 1) * gap
       : kind === 'name' ? 12500 + (ps.length - 1) * gap
       : kind === 'wish' ? 9200 + (ps.length - 1) * gap
+      : kind === 'greet' ? (intro && !reduced() ? introHold(ps.length) : GREET_HOLD + (ps.length - 1) * gap)
       : 7100;
-    whisperT.push(window.setTimeout(() => ps.forEach((p) => p.classList.remove('is-in')), hold));
+    whisperT.push(window.setTimeout(() => {
+      ps.forEach((p) => p.classList.remove('is-in'));
+      if (kind === 'phase') { phaseOn = false; phaseCue('out'); }
+    }, hold));
     scheduleNudge(hold + 2000); // once these lines have melted away (2 s), and the sky has been quiet
   }, swap));
 }
@@ -215,8 +300,10 @@ const helloDone = () => {
   helloT.forEach(clearTimeout);
   helloT = [];
   hello?.classList.add('is-out');
+  // the hello was skipped (the dial moved): if no words come up after all, the sky keeps its own timing
+  window.setTimeout(() => { if (!phaseOn) phaseCue('cancel'); }, 900);
 };
-if (hello && !reduced()) {
+if (hello && !reduced() && !isChristmasDay() && !isNewYearDay() && !isMissionDay()) { // 25 Dec / 1 Jan / 15 Dec: the tree / the fireworks / two shooting stars say hello instead (firstWords)
   // eyes first, then the smile draws in from left to right, a short hold, then it all fades out together
   const at = (ms: number, fn: () => void) => helloT.push(window.setTimeout(fn, ms));
   at(600, () => hello.classList.add('is-eyes')); // eyes fade in, soft (1.9 s)
@@ -225,10 +312,29 @@ if (hello && !reduced()) {
   at(5600, () => hello.classList.add('is-out')); // hold, then everything fades out (2 s)
   at(7200, () => {
     helloT = [];
-    maybeSayPhase(clock.hour(), true);
+    firstWords();
   });
 } else {
-  window.setTimeout(() => maybeSayPhase(clock.hour(), true), 1400);
+  window.setTimeout(firstWords, (isChristmasDay() || isNewYearDay() || isMissionDay()) && !reduced() ? 500 : 1400);
+}
+
+/** the first words of every visit: on 25 December, 1 January and 15 December (all day, every visit) a greeting comes first */
+function firstWords() {
+  const greet = isChristmasDay() ? { lines: [christmas], icon: 'tree' as const }
+    : isNewYearDay() ? { lines: newYear, icon: 'fireworks' as const }
+    : isMissionDay() ? { lines: missionDay, icon: 'stars' as const }
+    : null;
+  if (!greet) {
+    maybeSayPhase(clock.hour(), true);
+    return;
+  }
+  const intro = !reduced();
+  say(greet.lines, 'greet', greet.icon, intro);
+  // once it has faded away (2 s), the day's own words; moving the sun meanwhile cancels this (helloDone)
+  helloT.push(window.setTimeout(() => {
+    helloT = [];
+    maybeSayPhase(clock.hour(), true);
+  }, (intro ? introHold(greet.lines.length) : GREET_HOLD + (greet.lines.length - 1) * 1400) + 2000));
 }
 
 // ───────── hidden wonders ─────────
@@ -269,6 +375,179 @@ placeVega();
 window.addEventListener('resize', () => window.setTimeout(placeVega, 220)); // after the sky has rebuilt
 const vegaLine = () => PIANO; // never in the bag: only Vega says it, only at midnight
 
+// ───────── the Christmas tree's star (nights of 24 and 25 Dec) ─────────
+// a little tree joins the constellations on those two nights (constellations.ts); its champagne top star
+// is a place to tap, like Vega: the line comes up in the middle of the sky.
+const treeTop: HTMLButtonElement | null = vega ? document.createElement('button') : null;
+if (treeTop && vega) {
+  treeTop.type = 'button';
+  treeTop.className = 'wonder wonder--star wonder--vega wonder--treetop';
+  treeTop.dataset.wonder = 'treetop';
+  treeTop.lang = 'en';
+  treeTop.setAttribute('aria-label', 'the star on the little tree');
+  treeTop.disabled = true;
+  treeTop.style.setProperty('--seen', '0');
+  treeTop.innerHTML = '<span aria-hidden="true"></span>';
+  vega.after(treeTop);
+  const placeTop = () => {
+    const p = starAt('tree', 'top', window.innerWidth, window.innerHeight);
+    treeTop.style.left = `${p.x.toFixed(1)}px`;
+    treeTop.style.top = `${p.y.toFixed(1)}px`;
+  };
+  placeTop();
+  window.addEventListener('resize', () => window.setTimeout(placeTop, 220));
+  treeTop.addEventListener('click', () => {
+    treeTop.classList.remove('is-found');
+    void treeTop.offsetWidth;
+    treeTop.classList.add('is-found');
+    // like every other star: the words come up beside it; only if there's truly no room, the middle
+    // …but never over the little tree itself: the words keep clear of its branches and trunk
+    const W = window.innerWidth, H = window.innerHeight;
+    const pts = ['top', 'l3', 'r3', 'trunk'].map((id) => starAt('tree', id, W, H)).filter(Boolean) as { x: number; y: number }[];
+    const tree: Box[] = pts.length === 4
+      ? [{ l: pts[1].x - 10, r: pts[2].x + 10, t: pts[0].y + 10, b: pts[3].y + 10 }]
+      : [];
+    // (on the smallest phones there's no such room: then over its branches, still beside its star, not the middle)
+    if (!whisperBeside(treeTop, treetop, tree) && !whisperBeside(treeTop, treetop)) {
+      hideAside(true);
+      say([treetop.replace('|', ' ')], 'wonder');
+    }
+  });
+}
+
+// ───────── the full moon (full moon nights only) ─────────
+// a still, softly luminous moon, as if seen far away through a thin night air: a procedural surface (lunar maria
+// in soft blue-grey, fine detail, low contrast, a soft edge, no 3D shading) and three layers of light fading into
+// the sky (warm inner glow, lavender-blue outer glow, a barely-there haze). No twinkle, no pulse, no turning.
+// It rises with the evening light and goes a little before dawn. Tap it: its light comes up ~15% (1.2 s) and two
+// handwritten lines come out beside it, the second after a short pause
+const moonEl: HTMLButtonElement | null = vega ? document.createElement('button') : null;
+const isPhone = () => window.innerWidth <= 760;
+// desktop: upper right, between the Pleiades and Lyra; phones: Lyra and the dial's time label hold the upper right,
+// so the moon sits on the left, under Cassiopeia (the nebula takes the other corner: sky.ts)
+const MOON_AT = () =>
+  isPhone() ? { x: 0.25, y: 0.27 }
+  : window.innerHeight > window.innerWidth ? { x: 0.74, y: 0.1 } // portrait tablets: Lyra comes closer, so a little higher
+  : { x: 0.71, y: 0.2 };
+const moonSize = () => (isPhone() ? 28 : 36);
+
+/** the moon's face, drawn once per size: value-noise detail over maria laid out roughly like the real near side */
+function paintMoonFace(cv: HTMLCanvasElement, D: number) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const N = Math.round(D * dpr * 2); // drawn at twice the size, then shown smaller: softer, no jaggies
+  cv.width = cv.height = N;
+  const c = cv.getContext('2d');
+  if (!c) return;
+  // seeded so it's the same moon on every visit
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const G = 64, grid = Array.from({ length: G * G }, rnd);
+  const vn = (x: number, y: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const g = (i: number, j: number) => grid[(((yi + j) % G) + G) % G * G + ((((xi + i) % G) + G) % G)];
+    const sx = xf * xf * (3 - 2 * xf), sy = yf * yf * (3 - 2 * yf);
+    return (g(0, 0) * (1 - sx) + g(1, 0) * sx) * (1 - sy) + (g(0, 1) * (1 - sx) + g(1, 1) * sx) * sy;
+  };
+  const fbm = (x: number, y: number, o: number) => {
+    let v = 0, a = 0.5, f = 1;
+    for (let i = 0; i < o; i++) { v += a * vn(x * f, y * f); a *= 0.5; f *= 2.03; }
+    return v;
+  };
+  // the maria, as seen from Earth (x right, y down, unit disc): Imbrium, Serenitatis, Tranquillitatis, Crisium,
+  // Fecunditatis, Nectaris, Procellarum, Nubium, Humorum, Frigoris
+  const maria: [number, number, number, number][] = [
+    [-0.3, -0.36, 0.3, 1], [0.13, -0.33, 0.2, 0.9], [0.3, -0.04, 0.25, 0.85], [0.66, -0.26, 0.12, 0.85],
+    [0.55, 0.17, 0.16, 0.6], [0.33, 0.33, 0.12, 0.5], [-0.62, -0.05, 0.34, 0.75], [-0.55, 0.3, 0.2, 0.5],
+    [-0.16, 0.42, 0.17, 0.5], [-0.48, 0.42, 0.11, 0.5], [-0.05, -0.64, 0.12, 0.35], [0.1, -0.6, 0.1, 0.3],
+    [-0.05, -0.1, 0.14, 0.35], // Insularum / Vaporum: the bridge that joins them into one dark band
+  ];
+  const img = c.createImageData(N, N);
+  const SURF = [240, 237, 228], MARE = [185, 187, 200], HIGH = [255, 253, 245];
+  const R = N / 2;
+  for (let py = 0; py < N; py++) {
+    for (let px = 0; px < N; px++) {
+      const x = (px + 0.5 - R) / R, y = (py + 0.5 - R) / R;
+      const r = Math.hypot(x, y);
+      const i = (py * N + px) * 4;
+      if (r > 1) { img.data[i + 3] = 0; continue; }
+      // maria: soft blobs, their edges broken up by noise so they look natural
+      const wx = (fbm(x * 2.2 + 11, y * 2.2 + 4, 4) - 0.5) * 0.36;
+      const wy = (fbm(x * 2.2 + 31, y * 2.2 + 17, 4) - 0.5) * 0.36;
+      let sum = 0;
+      for (const [mx, my, mr, w] of maria) {
+        const d = Math.hypot(x + wx - mx, y + wy - my) / mr;
+        sum += w * Math.exp(-d * d * 1.3);
+      }
+      // joined, irregular shores: a soft threshold over the summed field, broken up by noise
+      const field = 1 - Math.exp(-sum * 1.5) + (fbm(x * 6 + 5, y * 6 + 1, 4) - 0.5) * 0.45;
+      const t0 = Math.min(1, Math.max(0, (field - 0.36) / 0.3));
+      let m = t0 * t0 * (3 - 2 * t0);
+      m *= 0.55 + 0.45 * fbm(x * 9 + 2, y * 9 + 8, 3); // uneven darkness inside each sea
+      m *= 0.68; // low contrast
+      // fine detail: highland mottling + small bright craters (Tycho and Copernicus a touch brighter)
+      const fine = (fbm(x * 18 + 3, y * 18 + 9, 3) - 0.5) * 0.07;
+      const crater = Math.max(
+        0.5 * Math.exp(-((Math.hypot(x + 0.12, y - 0.68) / 0.035) ** 2)),
+        0.35 * Math.exp(-((Math.hypot(x + 0.3, y - 0.06) / 0.03) ** 2)),
+      );
+      const high = Math.max(0, fbm(x * 7 + 21, y * 7 + 2, 3) - 0.55) * 0.9 * (1 - m);
+      for (let k = 0; k < 3; k++) {
+        let v = SURF[k] + (MARE[k] - SURF[k]) * m + (HIGH[k] - SURF[k]) * Math.min(1, high + crater);
+        v *= 1 + fine;
+        img.data[i + k] = Math.max(0, Math.min(255, v));
+      }
+      // a soft edge, ~1 px wide on screen: no outline, no shadow
+      const edge = Math.min(1, (1 - r) * R / (dpr * 2 * 1.1));
+      img.data[i + 3] = Math.round(255 * edge * edge * (3 - 2 * edge));
+    }
+  }
+  c.putImageData(img, 0, 0);
+}
+
+/** a glow that melts into the sky with no visible ring: many gaussian stops */
+const glowGrad = (rgb: string, peak: number) =>
+  `radial-gradient(circle closest-side, ${Array.from({ length: 11 }, (_, i) => {
+    const t = i / 10;
+    return `rgb(${rgb} / ${(peak * Math.exp(-((t * 2.3) ** 2)) * (1 - t)).toFixed(4)}) ${(t * 100).toFixed(0)}%`;
+  }).join(', ')})`;
+
+if (moonEl && vega) {
+  moonEl.type = 'button';
+  moonEl.className = 'moon';
+  moonEl.lang = 'en';
+  moonEl.setAttribute('aria-label', 'the full moon');
+  moonEl.disabled = true;
+  moonEl.style.setProperty('--seen', '0');
+  moonEl.innerHTML =
+    '<span class="moon__light" aria-hidden="true"><span class="moon__haze"></span><span class="moon__outer"></span><span class="moon__inner"></span></span>' +
+    '<canvas class="moon__face" aria-hidden="true"></canvas>';
+  vega.parentElement?.append(moonEl);
+  const face = moonEl.querySelector('canvas')!;
+  (moonEl.querySelector('.moon__inner') as HTMLElement).style.background = glowGrad('255 241 216', 0.55); // #FFF1D8, radius ≈ 1 × the moon
+  (moonEl.querySelector('.moon__outer') as HTMLElement).style.background = glowGrad('196 200 238', 0.2); // #C4C8EE, ≈ 2.5 ×
+  (moonEl.querySelector('.moon__haze') as HTMLElement).style.background = glowGrad('165 174 219', 0.075); // #A5AEDB, ≈ 5 ×
+  let drawnAt = 0;
+  const placeMoon = () => {
+    const m = MOON_AT(), D = moonSize();
+    moonEl.style.left = `${(m.x * 100).toFixed(1)}%`;
+    moonEl.style.top = `${(m.y * 100).toFixed(1)}%`;
+    moonEl.style.setProperty('--moon', `${D}px`);
+    if (D !== drawnAt) { paintMoonFace(face, D); drawnAt = D; }
+    moonSky.x = m.x * window.innerWidth;
+    moonSky.y = m.y * window.innerHeight;
+    moonSky.d = D;
+  };
+  placeMoon();
+  window.addEventListener('resize', () => window.setTimeout(placeMoon, 220));
+  moonEl.addEventListener('click', () => {
+    if (!isFullMoonNight()) return;
+    if (!whisperBeside(moonEl, moonLines.join('|'), [], true)) {
+      hideAside(true);
+      say(moonLines, 'wish');
+    }
+  });
+}
+
 // the stars sit somewhere new on every visit: never on the words, the dial or the smile
 (function scatterStars() {
   const spots: { x: number; y: number }[] = [];
@@ -280,6 +559,16 @@ const vegaLine = () => PIANO; // never in the bag: only Vega says it, only at mi
   if (vega) {
     const p = starAt('lyra', 'vega', window.innerWidth, window.innerHeight);
     spots.push({ x: (p.x / window.innerWidth) * 100, y: (p.y / window.innerHeight) * 100 });
+  }
+  if (isFullMoonNight()) {
+    // and off the moon
+    const m = MOON_AT();
+    spots.push({ x: m.x * 100, y: m.y * 100 });
+  }
+  if (isChristmasNight()) {
+    // keep the other hidden stars off the little tree
+    const p = starAt('tree', 'top', window.innerWidth, window.innerHeight);
+    spots.push({ x: (p.x / window.innerWidth) * 100, y: (p.y / window.innerHeight) * 100 + 6 });
   }
   for (const el of starWonders) {
     if (el === vega) continue;
@@ -390,6 +679,7 @@ function hideAside(quick = false) {
   aside.classList.remove('is-in');
   speaking?.classList.remove('is-speaking');
   speaking = null;
+  moonSky.text.on = false;
   cancelAnimationFrame(followRaf);
 }
 // a sparkle rides its cloud: its words drift along with it, so they stay beside the light they came from
@@ -411,7 +701,7 @@ const boxOf = (el: Element | null, pad = 8): Box | null => {
   return r && r.width && r.height ? { l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad } : null;
 };
 /** place `text` next to the star `el`: right or left of it first, then above or below; false if nowhere fits */
-function whisperBeside(el: HTMLElement, text: string): boolean {
+function whisperBeside(el: HTMLElement, text: string, keepClear: Box[] = [], staged = false): boolean {
   if (!aside) return false;
   const W = window.innerWidth, H = window.innerHeight;
   hideAside(true);
@@ -424,15 +714,25 @@ function whisperBeside(el: HTMLElement, text: string): boolean {
   // a line may carry a | where it should break if it needs two lines; on one line it's just a space
   const [first, rest] = text.split('|');
   aside.textContent = text.replace('|', ' ');
+  aside.classList.toggle('is-staged', staged);
   const oneLine = aside.offsetHeight < parseFloat(getComputedStyle(aside).lineHeight) * 1.5;
-  if (rest !== undefined && !oneLine) {
+  if (staged && rest !== undefined) {
+    // always two lines, the second coming in after a little pause (the moon)
+    const l1 = document.createElement('span'), l2 = document.createElement('span');
+    l1.className = 'aside__l1';
+    l2.className = 'aside__l2';
+    l1.textContent = first;
+    l2.textContent = rest;
+    aside.textContent = '';
+    aside.append(l1, document.createElement('br'), l2);
+  } else if (rest !== undefined && !oneLine) {
     aside.textContent = '';
     aside.append(first, document.createElement('br'), rest);
   }
   const w = aside.offsetWidth, h = aside.offsetHeight; // layout size, without the entrance transform
   const sr = el.getBoundingClientRect();
   const cx = sr.left + sr.width / 2, cy = sr.top + sr.height / 2;
-  const gap = 19; // from the star's centre: ~15px from its light to the words
+  const gap = el === moonEl ? moonSize() / 2 + 16 : 19; // from the star's centre: ~15px from its light (or the moon's edge) to the words
   const edge = 12;
   // the places the words must never sit on: the middle lines (where they are, or will be), the dial, the tag, the smile
   const avoid: Box[] = [];
@@ -442,6 +742,7 @@ function whisperBeside(el: HTMLElement, text: string): boolean {
     const b = boxOf(e, 10);
     if (b) avoid.push(b);
   }
+  avoid.push(...keepClear);
   type Spot = { x: number; y: number; side: 'right' | 'left' | 'above' | 'below' };
   const clampX = (x: number) => Math.min(Math.max(x, edge), W - edge - w);
   const spots: Spot[] = [
@@ -496,12 +797,16 @@ function whisperBeside(el: HTMLElement, text: string): boolean {
 
   endNudge(false); // one voice at a time
   speaking = el;
+  if (el === moonEl) { // the constellation lines behind the moon's words step back while they show (moonlight.ts)
+    Object.assign(moonSky.text, { l: spot.x, t: spot.y, r: spot.x + w, b: spot.y + h, on: true });
+  }
   el.classList.add('is-speaking'); // the star brightens first…
   if (el.classList.contains('wonder--cloud')) follow(el, cx, cy);
   const at = (ms: number, fn: () => void) => asideT.push(window.setTimeout(fn, ms));
   at(reduced() ? 0 : 450, () => aside.classList.add('is-in')); // …then the words come out of its light (1.6 s)
-  at(450 + 1600 + 8000, () => { // ~8 s to read, then they melt back (2 s) and the star settles
+  at(450 + 1600 + 8000 + (staged ? 3300 : 0), () => { // ~8 s to read (the staged second line is clear ~3.3 s later), then they melt back (2 s) and the star settles
     aside.classList.remove('is-in');
+    moonSky.text.on = false;
     at(2300, () => {
       speaking?.classList.remove('is-speaking');
       speaking = null;
@@ -723,6 +1028,7 @@ const orb = $('.dial__orb');
 const orbShade = $('[data-orb-shade]');
 const orbDisc = $('[data-orb-disc]');
 const orbRays = $('[data-orb-rays]');
+const orbStar = $('[data-orb-star]');
 const SUN: RGB = [255, 190, 84];
 const MOON: RGB = [247, 241, 224];
 const ease = (a: number, b: number, x: number) => {
@@ -738,6 +1044,10 @@ function paintOrb(h: number) {
   orbShade.setAttribute('cy', (-crescent * 1.6).toFixed(2));
   orbDisc.setAttribute('r', (4.6 + 0.6 * day).toFixed(2));
   orbRays.style.opacity = day.toFixed(3);
+  // full moon nights: the moon is up in the sky, so the handle is a small four-point star (still draggable)
+  const away = isFullMoonNight() ? 1 - day : 0;
+  orbDisc.style.opacity = (1 - away).toFixed(3);
+  if (orbStar) orbStar.style.opacity = away.toFixed(3);
   orbRays.style.setProperty('--ray', (0.6 + 0.4 * day).toFixed(3));
   const c = mix(MOON, SUN, day);
   orb.style.setProperty('--orb', `${c[0] | 0} ${c[1] | 0} ${c[2] | 0}`);
@@ -907,3 +1217,17 @@ const fitTag = () => {
 fitTag();
 window.addEventListener('resize', fitTag);
 document.fonts?.ready.then(fitTag);
+
+if (devQ) {
+  const at = devQ.get('at');
+  if (at && /^\d{1,2}:\d{2}$/.test(at)) {
+    const [hh, mm] = at.split(':').map(Number);
+    // as if the page had been opened at that time: the hello and the first words play as usual
+    const m = (hh * 60 + mm) % 1440;
+    dial.value = String(m);
+    clock.setMinute(m);
+    placeDial(clock.hour());
+  }
+  const show = devQ.get('show');
+  if (show) window.setTimeout(() => constellations.startNow(show), 4000);
+}

@@ -6,6 +6,8 @@
  */
 
 import { createConstellations } from './constellations';
+import { forceEvening, isFullMoonNight, isMissionNight, isSpecialNight } from './nights';
+import { moonSky } from './moonlight';
 import { drawDeep, makeDeepSky, quietDepth, type DeepSky } from './deep';
 
 // ───────── palette by hour ─────────
@@ -131,6 +133,8 @@ export const onSky = (cb: (s: SkyState) => void) => listeners.push(cb);
  * A soft place where the clouds thin out as they pass (version B: behind the white smile and its words).
  * page.ts sets the centre and size in CSS px and how much to thin (0…1); the sky eases towards it.
  */
+/** the full moon (moonlight.ts): small stars near it dim a little */
+export { moonSky } from './moonlight';
 export const cloudClear = { x: 0, y: 0, rx: 0, ry: 0, target: 0, a: 0 };
 /** if a tap at (x, y) caught a shooting star still crossing (or melting): where its head is, and ms until it's gone */
 let catchShoot: (x: number, y: number, peek?: boolean) => { x: number; y: number; left: number } | null = () => null;
@@ -140,12 +144,49 @@ export const shootingStarAt = (x: number, y: number) => catchShoot(x, y);
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
+// ───────── ordinary nights and special nights (nights.ts) ─────────
+// An ordinary night has the odd shooting star, a surprise ("oh, a shooting star!"); a special night has a little magic:
+// more of them, sometimes two together, in white, champagne and mint.
+// ───────── the first shooting star of the night follows the day's words ─────────
+// page.ts tells the sky when a phase line comes in, when it starts to fade out, or when something else cut it short.
+// The first star of the night waits for that fade, so the eye goes from the words straight on to the star.
+let phaseShowing = true; // on every visit a phase line is on its way (after the hello smile)
+let onPhase: (state: 'in' | 'out' | 'cancel') => void = () => {};
+export const phaseCue = (state: 'in' | 'out' | 'cancel') => {
+  phaseShowing = state === 'in';
+  onPhase(state);
+};
+const PHASE_FOLLOW = 1300; // ms into the words' 2 s fade-out: the star arrives as they melt away
+const PHASE_WAIT = 25000; // never wait longer than this for the words
+
+/** a shooting star's colours: its tail, the core of its head and the soft ring around it */
+type RGB3 = [number, number, number];
+interface Tint { tail: RGB3; core: RGB3; mid: RGB3 }
+const CREAM: Tint = { tail: [255, 236, 222], core: [255, 244, 234], mid: [255, 226, 206] }; // every ordinary night
+const SPECIAL_TINTS: Tint[] = [
+  { tail: [242, 245, 255], core: [252, 253, 255], mid: [222, 230, 248] }, // white
+  { tail: [255, 232, 196], core: [255, 248, 232], mid: [255, 222, 178] }, // champagne
+  { tail: [196, 240, 230], core: [238, 255, 250], mid: [168, 233, 224] }, // soft mint #A8E9E0
+];
+const MINT = SPECIAL_TINTS[2], CHAMPAGNE = SPECIAL_TINTS[1];
+const LAVENDER: Tint = { tail: [214, 204, 246], core: [246, 242, 255], mid: [196, 184, 236] }; // soft lavender #B4A7D6, lifted
+// a pair always comes in two set colours (which one leads is random): mint + lavender half the time,
+// mint + champagne or lavender + champagne a quarter each.
+// The night of 15 Dec is the exception: a pair is always mint + lavender, one colour each for the two of them
+const pairTints = (): [Tint, Tint] => {
+  const r = isMissionNight() ? 0 : Math.random();
+  const two: [Tint, Tint] = r < 0.5 ? [MINT, LAVENDER] : r < 0.75 ? [MINT, CHAMPAGNE] : [LAVENDER, CHAMPAGNE];
+  return Math.random() < 0.5 ? two : [two[1], two[0]];
+};
+const CAUGHT_TAIL: RGB3 = [255, 228, 198]; // caught, every tail warms to champagne with a touch of gold
+
 interface Cloud { sprite: HTMLCanvasElement; shadow: HTMLCanvasElement; x: number; y: number; w: number; h: number; speed: number; wonder?: HTMLElement }
 interface Star { x: number; y: number; r: number; tw: number; ph: number; base: number }
 interface Shoot {
   x: number; y: number; dx: number; dy: number; life: number; travel: number; melt: number;
   /** caught: real ms since the tap, and how fast its life runs during the wink (< 1 if caught late, so the wink is seen whole) */
   caught?: number; rate?: number;
+  tint: Tint;
 }
 
 export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[]) {
@@ -159,9 +200,22 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   let bow: HTMLCanvasElement | null = null; // the rainbow, drawn once per size
   let bowR = 0;
   let nebula: HTMLCanvasElement | null = null; // a very faint nebula, hidden in one corner at night
-  const nebulaLeft = Math.random() < 0.5; // which upper corner: picked once per visit
+  // which upper corner: picked once per visit. Full moon nights: the corner away from the moon (page.ts puts it
+  // upper right on wider screens, on the left on phones)
+  const nebulaLeft = isFullMoonNight() ? window.innerWidth > 760 : Math.random() < 0.5;
   let deep: DeepSky | null = null; // the Quiet Hours: what you see further out, late at night
-  let nextShoot = performance.now() + rand(3000, 7000);
+  let nextShoot = Infinity; // set when the sky turns properly dark
+  let wasDark = false;
+  let firstPending = true; // the first star of this dark sky hasn't gone yet
+  onPhase = (state) => {
+    if (!firstPending) return;
+    const now = performance.now();
+    nextShoot = state === 'in' ? now + PHASE_WAIT : state === 'out' ? now + PHASE_FOLLOW : now + firstGap(isSpecialNight());
+  };
+  const pending: { at: number; sh: Shoot }[] = []; // the second of a pair, a breath behind the first
+  // random gaps, so the sky never feels like it keeps a timetable
+  const firstGap = (special: boolean) => (special ? rand(3000, 6000) : rand(8000, 15000));
+  const nextGap = (special: boolean) => (special ? rand(6000, 14000) : rand(25000, 45000));
   const WINK = 900; // the caught star's wink, ms
   // a tap anywhere along a live shooting star (its head or the trail behind it) catches it; generous for fingers
   catchShoot = (px, py, peek = false) => {
@@ -521,9 +575,15 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
 
     // stars
     if (s.stars > 0.01) {
+      const ma = moonSky.a, mR = moonSky.d * 6; // the moon washes out the faint stars around it, a little
       for (const st of stars) {
         const tw = still ? 1 : 0.65 + 0.35 * Math.sin(now / 1000 * st.tw + st.ph);
-        ctx.fillStyle = `rgba(246,240,226,${(st.base * tw * s.stars).toFixed(3)})`;
+        let dim = 1;
+        if (ma > 0) {
+          const q = Math.hypot(st.x - moonSky.x, st.y - moonSky.y) / mR;
+          if (q < 1) dim = 1 - 0.6 * ma * (1 - q * q * (3 - 2 * q));
+        }
+        ctx.fillStyle = `rgba(246,240,226,${(st.base * tw * s.stars * dim).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
         ctx.fill();
@@ -535,14 +595,26 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
 
     // shooting stars, only when it's properly dark: quick enough to feel real, slow enough
     // to make a wish (and to tap one). The head crosses in 3.4–3.9 s, then the tail melts away for 0.6–0.8 s.
-    if (!still && s.stars > 0.7) {
+    const dark = !still && s.stars > 0.7;
+    if (dark && !wasDark) {
+      firstPending = true;
+      nextShoot = Math.min(nextShoot, now + (phaseShowing ? PHASE_WAIT : firstGap(isSpecialNight())));
+    }
+    if (!dark) { nextShoot = Infinity; pending.length = 0; }
+    wasDark = dark;
+    if (dark) {
       // don't pull the eye away while a constellation's line is being drawn: wait a moment
-      if (now > nextShoot && constellations.drawing) nextShoot = now + rand(2500, 4500);
+      // (only until its line is drawn, then a short breath: a long push kept making the first one late)
+      if (now > nextShoot && constellations.drawing) nextShoot = now + rand(300, 900);
       if (now > nextShoot) {
+        const special = isSpecialNight();
         const fromLeft = Math.random() < 0.5;
         const dist = rand(0.24, 0.34) * Math.max(W, 700);
         const ang = rand(0.3, 0.55);
-        shoots.push({
+        const pick = () => (special ? SPECIAL_TINTS[Math.floor(Math.random() * SPECIAL_TINTS.length)] : CREAM);
+        // a special night, now and then: a second one close by, almost side by side, a breath behind (set colours)
+        const pair = special && Math.random() < 0.3 ? pairTints() : null;
+        const first: Shoot = {
           x: fromLeft ? rand(0.05, 0.45) * W : rand(0.55, 0.95) * W,
           y: rand(0.05, 0.32) * H,
           dx: (fromLeft ? 1 : -1) * Math.cos(ang) * dist,
@@ -550,8 +622,32 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
           life: 0,
           travel: rand(3400, 3900), // ~23% slower than before (2.6–3 s), so a finger can reach one in time
           melt: rand(600, 800),
-        });
-        nextShoot = now + rand(6000, 20000); // a random breath between wishes
+          tint: pair ? pair[0] : pick(),
+        };
+        shoots.push(first);
+        firstPending = false;
+        if (pair) {
+          const a2 = ang + rand(-0.04, 0.04);
+          const d2 = dist * rand(0.75, 0.95);
+          const off = rand(18, 48) * (Math.random() < 0.5 ? 1 : -1); // to one side of the first one's path
+          pending.push({
+            at: now + rand(180, 650),
+            sh: {
+              x: first.x - Math.sin(ang) * off * (fromLeft ? 1 : -1),
+              y: first.y + Math.cos(ang) * off,
+              dx: (fromLeft ? 1 : -1) * Math.cos(a2) * d2,
+              dy: Math.sin(a2) * d2,
+              life: 0,
+              travel: rand(3200, 3700),
+              melt: rand(600, 800),
+              tint: pair[1],
+            },
+          });
+        }
+        nextShoot = now + nextGap(special);
+      }
+      for (let i = pending.length - 1; i >= 0; i--) {
+        if (now >= pending[i].at) shoots.push(pending.splice(i, 1)[0].sh);
       }
     }
     for (let i = shoots.length - 1; i >= 0; i--) {
@@ -583,10 +679,11 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       const tailA = Math.min(1, fadeIn * (1 - smooth(m)) * s.stars * (1 + 0.4 * c));
       if (tailA > 0.003 && Math.hypot(hx - tx, hy - ty) > 0.5) {
         const lg = ctx.createLinearGradient(hx, hy, tx, ty);
-        const tg = Math.round(236 - 8 * c), tb = Math.round(222 - 24 * c); // → champagne white with a touch of gold
-        lg.addColorStop(0, `rgba(255,${tg},${tb},${tailA * 0.9})`);
-        lg.addColorStop(0.35, `rgba(255,${tg - 6},${tb - 10},${tailA * 0.4})`);
-        lg.addColorStop(1, `rgba(255,${tg - 6},${tb - 10},0)`);
+        // its own colour; caught, it warms to champagne white with a touch of gold
+        const [tr, tg, tb] = sh.tint.tail.map((v, k) => Math.round(v + (CAUGHT_TAIL[k] - v) * c));
+        lg.addColorStop(0, `rgba(${tr},${tg},${tb},${tailA * 0.9})`);
+        lg.addColorStop(0.35, `rgba(${tr},${tg - 6},${tb - 10},${tailA * 0.4})`);
+        lg.addColorStop(1, `rgba(${tr},${tg - 6},${tb - 10},0)`);
         ctx.strokeStyle = lg;
         ctx.lineWidth = 1.4 + 0.5 * c;
         ctx.lineCap = 'round';
@@ -621,9 +718,10 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         // the head; caught, its core grows to 1.8× in warm white #FFFCF3
         const r = 5.5 * (1 + 0.8 * c);
         const glow = ctx.createRadialGradient(hx, hy, 0, hx, hy, r);
-        glow.addColorStop(0, c > 0 ? `rgba(255,252,243,${Math.min(1, headA * (1 + 0.3 * c))})` : `rgba(255,244,234,${headA})`);
-        glow.addColorStop(0.3, `rgba(255,226,206,${headA * 0.55})`);
-        glow.addColorStop(1, 'rgba(255,226,206,0)');
+        const [cr, cg, cb] = sh.tint.core, [mr, mg, mb] = sh.tint.mid.map((v, k) => Math.round(v + (CREAM.mid[k] - v) * c));
+        glow.addColorStop(0, c > 0 ? `rgba(255,252,243,${Math.min(1, headA * (1 + 0.3 * c))})` : `rgba(${cr},${cg},${cb},${headA})`);
+        glow.addColorStop(0.3, `rgba(${mr},${mg},${mb},${headA * 0.55})`);
+        glow.addColorStop(1, `rgba(${mr},${mg},${mb},0)`);
         ctx.fillStyle = glow;
         ctx.beginPath();
         ctx.arc(hx, hy, r, 0, Math.PI * 2);
@@ -745,6 +843,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   if (import.meta.env.DEV) (window as unknown as { __shoot: () => void }).__shoot = () => { nextShoot = 0; };
   if (import.meta.env.DEV) (window as unknown as { __shootAt: unknown }).__shootAt = (x: number, y: number) => catchShoot(x, y, true);
   if (import.meta.env.DEV) (window as unknown as { __shoots: unknown }).__shoots = shoots;
+  // local preview only: window.__night('12-24') pretends tonight is that evening (MM-DD); null = the real date
+  if (import.meta.env.DEV) (window as unknown as { __night: unknown }).__night = forceEvening;
   // local preview only: window.__constellation('lyra' | 'scorpius') starts one now
   if (import.meta.env.DEV) (window as unknown as { __constellation: (id?: string) => void }).__constellation = (id) => constellations.startNow(id);
   if (import.meta.env.DEV) (window as unknown as { __constellations: unknown }).__constellations = constellations;
