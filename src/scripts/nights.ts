@@ -22,8 +22,6 @@ const tonight = () => forced ?? evening();
 
 export const isSpecialNight = () => SPECIAL_NIGHTS.has(tonight());
 export const isChristmasNight = () => CHRISTMAS_NIGHTS.has(tonight());
-/** the mission log night (15 Dec): its shooting star pairs are always mint + lavender */
-export const isMissionNight = () => tonight() === '12-15';
 
 // ───────── the calendar date (not the night): 25 December, 00:00–23:59 ─────────
 const today = () => {
@@ -34,6 +32,7 @@ let forcedDay: string | null = null; // local preview only (?day=12-25)
 export const forceDay = (mmdd: string | null) => { forcedDay = mmdd; };
 export const isChristmasDay = () => (forcedDay ?? today()) === '12-25';
 export const isNewYearDay = () => (forcedDay ?? today()) === '01-01';
+/** 15 Dec (calendar date): the two shooting stars greeting, and shooting star pairs always mint + lavender */
 export const isMissionDay = () => (forcedDay ?? today()) === '12-15';
 
 // ───────── full moon nights (the evening nearest each full moon, Thai time) ─────────

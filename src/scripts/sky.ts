@@ -6,7 +6,7 @@
  */
 
 import { createConstellations } from './constellations';
-import { forceEvening, isFullMoonNight, isMissionNight, isSpecialNight } from './nights';
+import { forceEvening, isFullMoonNight, isMissionDay, isSpecialNight } from './nights';
 import { moonSky } from './moonlight';
 import { drawDeep, makeDeepSky, quietDepth, type DeepSky } from './deep';
 
@@ -172,9 +172,10 @@ const MINT = SPECIAL_TINTS[2], CHAMPAGNE = SPECIAL_TINTS[1];
 const LAVENDER: Tint = { tail: [214, 204, 246], core: [246, 242, 255], mid: [196, 184, 236] }; // soft lavender #B4A7D6, lifted
 // a pair always comes in two set colours (which one leads is random): mint + lavender half the time,
 // mint + champagne or lavender + champagne a quarter each.
-// The night of 15 Dec is the exception: a pair is always mint + lavender, one colour each for the two of them
+// 15 Dec is the exception: a pair is always mint + lavender, one colour each for the two of them. It goes by the
+// calendar date like the day's greeting (00:00–23:59 on the 15th), not by the evening
 const pairTints = (): [Tint, Tint] => {
-  const r = isMissionNight() ? 0 : Math.random();
+  const r = isMissionDay() ? 0 : Math.random();
   const two: [Tint, Tint] = r < 0.5 ? [MINT, LAVENDER] : r < 0.75 ? [MINT, CHAMPAGNE] : [LAVENDER, CHAMPAGNE];
   return Math.random() < 0.5 ? two : [two[1], two[0]];
 };
