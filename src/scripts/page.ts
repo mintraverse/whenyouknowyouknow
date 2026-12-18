@@ -14,6 +14,8 @@ const devQ = import.meta.env.DEV ? new URLSearchParams(location.search) : null;
 if (devQ?.get('night') && /^\d{2}-\d{2}$/.test(devQ.get('night')!)) forceEvening(devQ.get('night'));
 if (devQ?.get('day') && /^\d{2}-\d{2}$/.test(devQ.get('day')!)) forceDay(devQ.get('day')); // ?day=12-25: today's date
 import { isSecretMinute, starAt } from './constellations';
+import { note as liveNote, type Note } from '../data/note';
+import { isNoteActive, mountNote, setReadId } from './note';
 import { clock, cloudClear, constellations, mix, moonSky, mountSky, onSky, phaseCue, shootingStarAt, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
@@ -84,6 +86,7 @@ function setFindable(el: HTMLElement, a: number, from = 0.35) {
 
 // ───────── phase lines: fade in, stay a little, fade out ─────────
 const whisper = $('[data-whisper]')!;
+let littleNote: { isOpen: () => boolean; close: (quick?: boolean) => void } | null = null; // A Little Note, when there is one
 let shownPhase = '';
 let whisperT: number[] = [];
 
@@ -116,6 +119,7 @@ function scheduleNudge(afterMs: number) {
 
 function showNudge() {
   if (nudged || !nudgeEl || smileWrap?.classList.contains('is-bloomed')) return;
+  if (littleNote?.isOpen()) return; // asked again once the note has gone (its onClose)
   nudged = true;
   nudgeOn = true;
   // keep the last word and the smile on one line, so ":)" never ends up alone on a narrow phone
@@ -177,6 +181,8 @@ const introHold = (lines: number) => 7520 + (lines - 1) * 1400 + 5000;
 /** lines appear one by one, stay ~9 s, then the sky is quiet again */
 let phaseOn = false; // a phase line is up (or on its way): the night's first shooting star waits for it to fade
 function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'greet', icon: 'tree' | 'fireworks' | 'stars' = 'tree', intro = false) {
+  // a little note is being read: the day's own words still come (a little dimmer, CSS); anything tapped closes it
+  if (littleNote?.isOpen() && kind !== 'phase' && kind !== 'greet') littleNote.close(true);
   clearWhisper();
   if (kind === 'phase') { phaseOn = true; phaseCue('in'); }
   else if (phaseOn) { phaseOn = false; phaseCue('cancel'); } // cut short: the sky goes back to its own timing
@@ -703,6 +709,7 @@ const boxOf = (el: Element | null, pad = 8): Box | null => {
 /** place `text` next to the star `el`: right or left of it first, then above or below; false if nowhere fits */
 function whisperBeside(el: HTMLElement, text: string, keepClear: Box[] = [], staged = false): boolean {
   if (!aside) return false;
+  if (littleNote?.isOpen()) littleNote.close(true); // one voice at a time
   const W = window.innerWidth, H = window.innerHeight;
   hideAside(true);
   // measure the words where nobody can see them
@@ -1202,6 +1209,68 @@ function burst(origin: HTMLElement) {
     );
     anim.onfinish = () => el.remove();
     anim.oncancel = () => el.remove();
+  }
+}
+
+// ───────── A Little Note: an envelope beside the name, on the days there is one (data/note.ts) ─────────
+// local preview only:  ?note=on      the placeholder note, remembering whether it was read (as on the real site)
+//                      ?note=unread  …always sealed      ?note=read  …always opened before      ?note=none  no note
+// with ?note a small panel (left, below the middle) switches between them and resets the remembered state
+let theNote: Note | null = liveNote;
+// the placeholder note lives only on this computer (data/note.preview.ts is git-ignored): the public repo never has it
+const previewNote: Note | undefined = import.meta.env.DEV
+  ? (Object.values(import.meta.glob<{ previewNote: Note }>('../data/note.preview.ts', { eager: true }))[0]?.previewNote)
+  : undefined;
+if (import.meta.env.DEV && previewNote && devQ?.get('note')) {
+  const mode = devQ.get('note');
+  if (devQ.get('thai') === 'mali' || devQ.get('thai') === 'itim') root.dataset.noteFont = devQ.get('thai')!; // compare the earlier tries
+  theNote = mode === 'none' ? null : previewNote;
+  if (mode === 'unread') setReadId(null);
+  if (mode === 'read') setReadId(previewNote.id);
+  const panel = document.createElement('div');
+  panel.className = 'dev-note';
+  const go = (m: string, read?: string | null) => {
+    if (read !== undefined) setReadId(read);
+    const q = new URLSearchParams(location.search);
+    q.set('note', m);
+    location.search = q.toString();
+  };
+  const btn = (label: string, fn: () => void, on = false) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (on) b.className = 'is-on';
+    b.addEventListener('click', fn);
+    panel.append(b);
+  };
+  const read = localStorage.getItem('wykyk.note.read') === previewNote.id;
+  btn('no note', () => go('none'), mode === 'none');
+  btn('unread', () => go('on', null), mode !== 'none' && !read);
+  btn('read', () => go('on', previewNote.id), mode !== 'none' && read);
+  btn('reset', () => go('on', null));
+  document.body.append(panel);
+}
+if (isNoteActive(theNote)) {
+  const tagName = $('[data-name]');
+  const room = $('.room');
+  if (tagName && room) {
+    littleNote = mountNote(theNote, tagName, room, {
+      onOpen: () => {
+        hideAside(true);
+        endNudge(false);
+        clearTimeout(nudgeWaitT);
+        constellations.hold(true); // no new constellation lines while it's read
+      },
+      onClose: () => {
+        constellations.hold(false);
+        scheduleNudge(2000);
+      },
+      need: (x, y, w, h) => {
+        const bg = skyIn(x, y, w, h);
+        const plain = bg ? contrast(bg, [255, 255, 255]) : 9;
+        return Math.min(1, Math.max(0, (4.5 - plain) / 2.5));
+      },
+    });
   }
 }
 

@@ -1309,9 +1309,10 @@ a {
 
 .signature {
   margin: 0;
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 0.92rem;
+  /* handwriting (Caveat), the same hand as "mintra" in the first A Little Note; was Instrument Serif italic 0.92rem */
+  font-family: var(--font-hand);
+  font-style: normal;
+  font-size: 1.12rem;
   letter-spacing: 0.01em;
   /* a little stronger when the horizon behind it is bright (set by page.ts) */
   color: rgb(var(--sig-ink, var(--ink)) / var(--sig-a, 0.5));
@@ -1858,3 +1859,342 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .greet-ss__star { animation: none; }
 }
+
+/* ───────── A Little Note ─────────
+   a small envelope right after the name, drawn in the same thin warm-white line as the tag; a pale peach heart
+   (#F2C6B6) seals it. Unread: it floats 3–4 px in place, a soft glow breathes behind it, now and then a sparkle.
+   Open: the flap folds back, the paper lifts a touch. Read: a little open, a paper edge showing, perfectly still. */
+.env {
+  position: relative;
+  display: inline-block;
+  top: -3.5px; /* sits a touch higher than the letters */
+  width: 2.07em;
+  height: 1.863em; /* 20 × 18, 15% bigger than the first try */
+  margin: 0 0 0 0.55em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  vertical-align: -0.62em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.env::before {
+  /* a bigger place to tap than the little drawing */
+  content: '';
+  position: absolute;
+  inset: -10px -9px -8px -9px;
+}
+.env::after {
+  /* the breathing glow: warm white with a little peach, soft-edged, no ring */
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 68%;
+  width: 2.4em;
+  height: 2em;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 236 222 / 0.34), rgb(242 198 182 / 0.14) 55%, rgb(242 198 182 / 0));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.2s var(--ease);
+}
+.env__svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  z-index: 1;
+  filter: drop-shadow(0 0 1.5px rgb(255 238 214 / 0.45));
+}
+/* a very pale sky behind the tag: a soft, hazy white glow (like the signature's heart), never a dark edge */
+[data-v='b'] [data-tag][data-b-lit] .env__svg {
+  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.75)) drop-shadow(0 0 6px rgb(255 250 244 / 0.5));
+}
+.env__fold {
+  opacity: 0.22; /* just a whisper of the inside folds */
+  stroke-width: 0.75;
+}
+.env__flap,
+.env__heart,
+.env__paper,
+.env__paper-shade {
+  transform-box: view-box;
+  transition: transform 0.9s cubic-bezier(0.45, 0, 0.25, 1), opacity 0.6s var(--ease);
+}
+.env__flap {
+  transform-origin: 10px 3.45px;
+}
+.env__heart {
+  fill: #f5b49b; /* the pale peach, a little warmer so it reads at this size */
+  stroke: none;
+  filter: drop-shadow(0 0 0.5px rgb(242 198 182 / 0.4)); /* a touch less haze, so the heart's shape reads (was 1px / 0.7) */
+}
+[data-v='b'] [data-tag][data-b-lit] .env__heart {
+  fill: #f6ad92;
+}
+.env__paper {
+  opacity: 0;
+  stroke-width: 0.9;
+}
+.env__spark {
+  fill: #ffe6b5;
+  stroke: none;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* unread: sealed, floating, breathing */
+.env.is-unread .env__svg {
+  animation: env-float 5.2s ease-in-out infinite; /* slower (was 4.4 s) */
+}
+.env.is-unread::after {
+  animation: env-breathe 5.6s ease-in-out infinite;
+}
+.env.is-unread .env__spark {
+  animation: env-spark 11s ease-in-out 3s infinite;
+}
+@keyframes env-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3.5px); }
+}
+@keyframes env-breathe {
+  0%, 100% { opacity: 0.35; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+@keyframes env-spark {
+  0%, 84%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  89% { opacity: 1; transform: scale(1) rotate(25deg); }
+  95% { opacity: 0; transform: scale(0.5) rotate(45deg); }
+}
+
+/* open (while the note is read): the flap folds right back, the paper lifts a little */
+.env.is-open .env__flap { transform: scaleY(-1); }
+.env.is-open .env__heart { transform: translateY(-11px); }
+.env.is-open .env__paper { opacity: 1; transform: translateY(-2.1px); }
+.env.is-open .env__paper-shade { transform: translateY(-2.1px); }
+.env.is-open::after { opacity: 0.5; }
+
+/* read: a little open, just the paper's edge showing, the heart kept, all still */
+.env.is-read .env__flap { transform: scaleY(-0.62); }
+.env.is-read .env__heart { transform: translateY(-9.7px); }
+.env.is-read .env__paper { opacity: 0.95; transform: translateY(-0.7px); }
+.env.is-read .env__paper-shade { transform: translateY(-0.7px); }
+
+.env:focus { outline: none; }
+.env:focus-visible {
+  outline: 1px solid rgb(var(--accent) / 0.8);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* the motes that drift out of the envelope as it opens */
+.note-mote {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: -1px 0 0 -1px;
+  border-radius: 50%;
+  background: #f6d2c4;
+  box-shadow: 0 0 4px 1px rgb(242 198 182 / 0.7);
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* the note: words in the sky where the day's lines live; the same light and the same slow fade as a star's
+   whisper; no paper, no box, no blur behind. It stays until it's closed */
+.note {
+  --note-need: 0;
+  position: absolute; /* left / top / max-width: note.ts, under the name and leaning towards the envelope */
+  left: 0;
+  top: 0;
+  width: max-content;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+  z-index: 6;
+}
+.note[hidden] { display: none; }
+.note__in {
+  display: grid;
+  justify-items: center;
+  max-width: 100%;
+  text-align: center;
+  pointer-events: auto;
+  color: #fffdf8;
+  text-shadow:
+    0 0 1.5px rgb(48 74 105 / calc(var(--note-need) * 0.55)),
+    0 0 7px rgb(48 74 105 / calc(var(--note-need) * 0.45)),
+    0 0 16px rgb(59 85 114 / calc(var(--note-need) * 0.3)),
+    0 0 10px rgb(255 238 205 / calc((1 - var(--note-need)) * 0.32));
+  opacity: 0;
+  visibility: hidden;
+  filter: blur(4px);
+  transform: translateY(-10px) scale(0.86); /* it unfolds out of the envelope */
+  transform-origin: var(--origin, center top);
+  transition:
+    opacity 2s cubic-bezier(0.45, 0, 0.55, 1),
+    filter 2s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 2.2s cubic-bezier(0.45, 0, 0.55, 1),
+    visibility 0s linear 2.2s;
+}
+.note.is-in .note__in {
+  opacity: 1;
+  visibility: visible;
+  filter: blur(0);
+  transform: none;
+  transition:
+    opacity 1.6s cubic-bezier(0.45, 0, 0.55, 1),
+    filter 1.6s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 1.8s cubic-bezier(0.45, 0, 0.55, 1),
+    visibility 0s linear 0s;
+}
+.note.is-quick .note__in { transition-duration: 500ms; }
+.note__line {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: clamp(21px, 1.1rem + 0.5vw, 25px);
+  line-height: 1.3;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+/* Thai has no handwriting in Caveat: the site's Thai voice, light and a touch smaller */
+.note__line:lang(th) {
+  /* trial (Mintra, 2026-12-18): Sriracha, a Thai hand with heads, next to Caveat (which has no Thai).
+     warm white at 0.87, a little air between letters, and a thin
+     soft white halo that only shows on a dark sky (on a pale sky the dusty-blue edge from --note-need takes over) */
+  font-family: 'Sriracha', var(--font-thai);
+  font-weight: 400;
+  /* round 2: halfway (by the letters' real height) between the first trial (16–18 px) and a star's whisper
+     (Caveat 18–19 px, which looks much smaller): ~15 px; held at 14 px on phones so the Thai stays easy to read */
+  font-size: clamp(14px, 0.72rem + 0.25vw, 15px);
+  line-height: 1.7;
+  letter-spacing: 0.02em;
+  color: rgb(255 253 248 / 0.87);
+  text-shadow:
+    0 0 1.5px rgb(48 74 105 / calc(var(--note-need) * 0.55)),
+    0 0 7px rgb(48 74 105 / calc(var(--note-need) * 0.45)),
+    0 0 16px rgb(59 85 114 / calc(var(--note-need) * 0.3)),
+    0 0 6px rgb(255 255 255 / calc((1 - var(--note-need)) * 0.1)),
+    0 0 16px rgb(255 255 255 / calc((1 - var(--note-need)) * 0.26)),
+    0 0 28px rgb(255 248 240 / calc((1 - var(--note-need)) * 0.12)); /* round 3: a softer, wider haze */
+  overflow-wrap: normal;
+  word-break: normal;
+  line-break: auto;
+}
+.note__gap {
+  margin: 0;
+  height: 0.7rem;
+}
+.note__line + .note__line { margin-top: 0.15rem; }
+/* the ♡ in the note: a full peach heart, the same pen line as the one by the signature */
+.note__heart {
+  display: inline-block;
+  width: 0.78em;
+  height: 0.75em;
+  margin-left: 0.15em;
+  vertical-align: -0.06em;
+  rotate: 6deg;
+  overflow: visible;
+  fill: #f5b49b;
+  stroke: #f5b49b;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px rgb(245 180 155 / 0.6));
+}
+/* local preview only (?thai=itim): the second try */
+[data-note-font='itim'] .note__line:lang(th) {
+  font-family: 'Itim', var(--font-thai);
+  font-size: clamp(17px, 0.95rem + 0.3vw, 20px);
+  line-height: 1.75;
+  letter-spacing: 0.01em;
+  color: #fffdf8;
+}
+/* local preview only (?thai=mali): the first try, Mali Light */
+[data-note-font='mali'] .note__line:lang(th) {
+  font-family: 'Mali', var(--font-thai);
+  font-weight: 300;
+  font-size: clamp(16px, 0.9rem + 0.3vw, 19px);
+  line-height: 1.85;
+  letter-spacing: 0.005em;
+}
+
+/* while it's read: the day's words stay, a little dimmer (gone only if the note sits on them),
+   and a small peach heart sits just after the signature, which doesn't move */
+.whisper { transition: opacity 1.4s var(--ease); }
+.is-note-reading .whisper { opacity: 0.55; }
+.is-note-reading.is-note-over .whisper { opacity: 0; }
+.sig-heart {
+  /* a hand-drawn heart in the signature's own pen (Caveat has no ♡): one line, same weight, same lean */
+  position: absolute;
+  left: calc(100% - 0.5rem + 0.28em);
+  top: 50%;
+  width: 0.66em;
+  height: 0.63em;
+  translate: 0 -38%;
+  rotate: 6deg;
+  overflow: visible;
+  fill: #f5b49b; /* a full heart, its edge still the pen line */
+  stroke: #f5b49b;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px rgb(245 180 155 / 0.55));
+  opacity: 0;
+  transition: opacity 1.4s cubic-bezier(0.45, 0, 0.55, 1);
+  pointer-events: none;
+}
+/* a bright sky or a sunset behind the signature: a soft, hazy white glow around the heart (not a dark edge) */
+[data-v='b'] .foot[data-b-lit] .sig-heart {
+  fill: #f6ad92;
+  stroke: #f6ad92;
+  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.75)) drop-shadow(0 0 6px rgb(255 250 244 / 0.55));
+}
+.is-note-reading .sig-heart {
+  opacity: 1;
+  transition-delay: 900ms; /* signed a moment after the words */
+}
+@media (prefers-reduced-motion: reduce) {
+  .env.is-unread .env__svg,
+  .env.is-unread .env__spark { animation: none; }
+  .env.is-unread::after { animation: none; opacity: 0.55; }
+  .env__flap,
+  .env__heart,
+  .env__paper,
+  .env__paper-shade { transition: none; }
+  .note__in,
+  .note.is-in .note__in { filter: none; transform: none; }
+}
+
+/* local preview only: the switch for No Note / Unread / Read / Reset (never in the built site) */
+.dev-note {
+  position: fixed;
+  top: 64%;
+  left: 8px;
+  z-index: 50;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgb(10 14 30 / 0.55);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.dev-note button {
+  padding: 3px 6px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 5px;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+.dev-note button.is-on { background: rgb(242 198 182 / 0.35); }

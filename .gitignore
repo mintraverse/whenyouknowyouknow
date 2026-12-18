@@ -3,3 +3,6 @@ dist/
 .astro/
 .DS_Store
 .env
+
+# A Little Note: the local placeholder note (never public)
+src/data/note.preview.ts
