@@ -162,7 +162,8 @@ const stars = [0, 1, 2, 3];
               <p class="log__sign log__line">mission accomplished.&nbsp;<svg class="log__star" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z" /></svg></p>
             </div>
           </div>
-          <p class="signature"><button type="button" class="signature__btn" data-sig aria-expanded="false" aria-controls="mission-log" data-text="— me and the thing unsaid.">— me and the thing unsaid.</button></p>
+          <!-- only the full stop after "unsaid" opens the log (Mintra, 2026-12-18): the words themselves are just words -->
+          <p class="signature"><span class="signature__btn" data-sig-words data-text="— me and the thing unsaid.">— me and the thing unsaid<button type="button" class="signature__dot" data-sig aria-label="mission log" aria-expanded="false" aria-controls="mission-log">.</button></span></p>
         </div>
       </div>
     </main>

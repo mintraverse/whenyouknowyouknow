@@ -116,7 +116,7 @@ export function mountNote(n: Note, tagName: HTMLElement, room: HTMLElement, hook
   room.append(box);
 
   // while it's read, a small peach heart sits beside the signature at the bottom (absolutely placed: nothing moves)
-  const sigBtn = document.querySelector<HTMLElement>('[data-sig]');
+  const sigBtn = document.querySelector<HTMLElement>('[data-sig-words]');
   // Caveat has no heart of its own: this one is drawn like its letters, one pen line, the same weight and lean
   const sigHeart = penHeart('sig-heart');
   sigBtn?.append(sigHeart);

@@ -1629,6 +1629,7 @@ a {
    through the letters; a tap opens the log just above, a tap again (or anywhere else) closes it. */
 .signature__btn {
   position: relative;
+  display: inline-block;
   padding: 0.35rem 0.5rem;
   margin: -0.35rem -0.5rem;
   border: 0;
@@ -1681,10 +1682,30 @@ a {
   85% { opacity: 1; }
   100% { background-position: -20% 0; opacity: 0; }
 }
-.signature__btn:focus { outline: none; }
-.signature__btn:focus-visible {
+/* the only door: the full stop after "unsaid" (the words around it are just words) */
+.signature__dot {
+  position: relative;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-shadow: inherit;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+/* a full stop is tiny: a fingertip-sized spot around it, leaning right and down, off the letters */
+.signature__dot::before {
+  content: '';
+  position: absolute;
+  inset: -0.55rem -0.85rem -0.6rem -0.1rem;
+}
+.signature__dot:focus { outline: none; }
+.signature__dot:focus-visible {
   outline: 1px solid rgb(214 204 255 / 0.5);
-  outline-offset: 2px;
+  outline-offset: 3px;
   border-radius: 4px;
 }
 
@@ -1919,7 +1940,7 @@ a {
   filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.75)) drop-shadow(0 0 6px rgb(255 250 244 / 0.5));
 }
 .env__fold {
-  opacity: 0.22; /* just a whisper of the inside folds */
+  opacity: 0.38; /* the inside folds, a little brighter (was 0.22) */
   stroke-width: 0.75;
 }
 .env__flap,
