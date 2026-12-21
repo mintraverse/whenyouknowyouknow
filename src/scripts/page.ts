@@ -645,6 +645,7 @@ if (treeTop && vega) {
   placeTop();
   window.addEventListener('resize', () => window.setTimeout(placeTop, 220));
   treeTop.addEventListener('click', () => {
+    if (quietAgain(treeTop)) return;
     treeTop.classList.remove('is-found');
     void treeTop.offsetWidth;
     treeTop.classList.add('is-found');
@@ -789,6 +790,7 @@ if (moonEl && vega) {
   window.addEventListener('resize', () => window.setTimeout(placeMoon, 220));
   moonEl.addEventListener('click', () => {
     if (!isFullMoonNight()) return;
+    if (quietAgain(moonEl)) return;
     if (!whisperBeside(moonEl, moonLines.join('|'), [], true)) {
       hideAside(true);
       say(moonLines, 'wish');
@@ -840,6 +842,7 @@ if (moonEl && vega) {
 
 [...starWonders, ...cloudWonders].forEach((el) => {
   el.addEventListener('click', () => {
+    if (quietAgain(el)) return;
     el.classList.remove('is-found');
     void el.offsetWidth;
     el.classList.add('is-found');
@@ -916,10 +919,26 @@ document.addEventListener('click', (e) => {
 });
 
 // ───────── a whisper beside the star that was tapped ─────────
+// Its words melt away by themselves after ~8 s. Sooner (Mintra, 2026-12-22): a tap on the empty sky, or on the
+// same star again, lets them melt away softly (2 s, the same as on their own), and no new line comes in their place
+/** the star (or moon, or tree top) tapped is the one speaking right now: just let its words go */
+function quietAgain(el: HTMLElement): boolean {
+  if (!asideUp || speaking !== el) return false;
+  hideAside();
+  return true;
+}
+document.addEventListener('click', (e) => {
+  if (!asideUp) return;
+  const t = e.target as Element;
+  if (!t.isConnected || t.closest('button, a, input, label, [data-tag], [data-time-tap]')) return; // not the empty sky
+  hideAside();
+});
 const aside = $('[data-aside]');
 let asideT: number[] = [];
 let speaking: HTMLElement | null = null;
+let asideUp = false; // a star's words are out (or on their way), not yet melting away by themselves
 function hideAside(quick = false) {
+  asideUp = false;
   asideT.forEach(clearTimeout);
   asideT = [];
   if (!aside) return;
@@ -1053,7 +1072,9 @@ function whisperBeside(el: HTMLElement, text: string, keepClear: Box[] = [], sta
   if (el.classList.contains('wonder--cloud')) follow(el, cx, cy);
   const at = (ms: number, fn: () => void) => asideT.push(window.setTimeout(fn, ms));
   at(reduced() ? 0 : 450, () => aside.classList.add('is-in')); // …then the words come out of its light (1.6 s)
+  asideUp = true;
   at(450 + 1600 + 8000 + (staged ? 3300 : 0), () => { // ~8 s to read (the staged second line is clear ~3.3 s later), then they melt back (2 s) and the star settles
+    asideUp = false;
     aside.classList.remove('is-in');
     moonSky.text.on = false;
     at(2300, () => {
