@@ -1529,6 +1529,24 @@ a {
 .smile__done {
   display: grid;
 }
+/* a new tap, new words: they start from nothing and come in with the bloom (700 ms, as the first ones) */
+.smile.is-bloomed .smile__done.is-swapping {
+  opacity: 0;
+  transition: none;
+}
+/* ♡ drawn: a thin outline heart in the text's own colour, sitting on the line like a letter */
+.smile__heart {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  vertical-align: -0.12em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.smile__done span[hidden] { display: none; }
 
 .smile__done span:first-child {
   color: rgb(var(--mint-text, var(--ink)));

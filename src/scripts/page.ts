@@ -1414,11 +1414,47 @@ const BLOOM = ['#F0CF7E', '#85E0D4', '#B4A7D6'];
   const done = $('[data-smile-done]');
   if (!wrap || !btn || !ask || !done) return;
 
+  // each tap of the smile has its own words (Mintra, 2026-12-22); from the fifth on they stay. A reload starts again
+  // from "made you smile?". Two lines: the first in mint, the second smaller and softer (as "one smile unlocked!")
+  const SAYS: [string, string?][] = [
+    ['one smile unlocked!', 'mission accomplished :)'],
+    ['and there’s another smile. ♡'],
+    ['now we’re both smiling. :)'],
+    ['this might be my favorite part. :)'],
+    ['as many as you like.', 'i love every single one. ♡'],
+  ];
+  const [line1, line2] = Array.from(done.children) as HTMLElement[];
+  // ♡ is not in the page's mono font (each device borrowed its own), so it is drawn: a thin outline heart, the
+  // text's own colour and weight, the same on every screen. Screen readers still hear the words (aria-label)
+  const HEART_SVG = '<svg class="smile__heart" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.4C4.6 11 2.3 8.8 2.3 6.1 2.3 4.3 3.6 3 5.2 3c1.2 0 2.2.7 2.8 1.7C8.6 3.7 9.6 3 10.8 3c1.6 0 2.9 1.3 2.9 3.1 0 2.7-2.3 4.9-5.7 7.3z"/></svg>';
+  const write = (el: HTMLElement, text: string) => {
+    el.textContent = '';
+    text.split('\u2661').forEach((part, k) => {
+      if (k) el.insertAdjacentHTML('beforeend', HEART_SVG);
+      if (part) el.append(part);
+    });
+  };
+  let taps = 0;
+  const sayNow = (i: number, swap: boolean) => {
+    const [a, b = ''] = SAYS[i];
+    write(line1, a);
+    write(line2, b);
+    line2.hidden = !b;
+    btn.setAttribute('aria-label', `${a}${b ? ` ${b}` : ''} tap to bloom again`.replace(/\u2661/g, 'heart'));
+    if (!swap || reduced()) return;
+    // the new words come in together with the bloom, as the first ones did (700 ms fade), with no pause before
+    done.classList.add('is-swapping');
+    void done.offsetWidth;
+    done.classList.remove('is-swapping');
+  };
+
   let pulseT = 0;
   const bloom = () => {
     const first = !wrap.classList.contains('is-bloomed');
     wrap.classList.add('is-bloomed');
-    btn.setAttribute('aria-label', 'one smile unlocked! tap to bloom again');
+    taps++;
+    const i = Math.min(taps, SAYS.length) - 1;
+    if (taps <= SAYS.length) sayNow(i, !first); // from the fifth on, the last words simply stay
     if (first) {
       if (document.activeElement === ask) btn.focus({ preventScroll: true });
       ask.setAttribute('aria-hidden', 'true');
