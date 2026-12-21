@@ -32,6 +32,12 @@ let forcedDay: string | null = null; // local preview only (?day=12-25)
 export const forceDay = (mmdd: string | null) => { forcedDay = mmdd; };
 export const isChristmasDay = () => (forcedDay ?? today()) === '12-25';
 export const isNewYearDay = () => (forcedDay ?? today()) === '01-01';
+/** 21–24 Dec (calendar date): days left until 25 Dec, for the hello smile's little countdown; otherwise null */
+export const daysToChristmas = (): number | null => {
+  const t = forcedDay ?? today();
+  const m = /^12-(2[1-4])$/.exec(t);
+  return m ? 25 - Number(m[1]) : null;
+};
 /** 15 Dec (calendar date): the two shooting stars greeting, and shooting star pairs always mint + lavender */
 export const isMissionDay = () => (forcedDay ?? today()) === '12-15';
 

@@ -3,7 +3,7 @@
  * hidden wonders, Smile Bloom.
  */
 import { christmas, cloudOnly, missionDay, moonLines, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
-import { forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isMissionDay, isNewYearDay } from './nights';
+import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isMissionDay, isNewYearDay } from './nights';
 
 // ───────── local preview only (never in the built site): pretend it's another night ─────────
 //   ?night=12-24        tonight is the evening of 24 Dec (MM-DD)
@@ -313,6 +313,20 @@ if (hello && !reduced() && !isChristmasDay() && !isNewYearDay() && !isMissionDay
   // eyes first, then the smile draws in from left to right, a short hold, then it all fades out together
   const at = (ms: number, fn: () => void) => helloT.push(window.setTimeout(fn, ms));
   at(600, () => hello.classList.add('is-eyes')); // eyes fade in, soft (1.9 s)
+  // 21–24 Dec: a few little sparkles come with the eyes, and the countdown once the smile is fully drawn;
+  // both fade out with the face (.is-out)
+  const left = daysToChristmas();
+  if (left) {
+    const sparks = $('[data-hello-sparks]');
+    const count = $('[data-hello-count]');
+    if (sparks) sparks.hidden = false;
+    if (count) {
+      count.textContent = `${left} ${left === 1 ? 'day' : 'days'} until christmas`;
+      count.hidden = false;
+    }
+    hello.setAttribute('aria-hidden', 'false');
+    at(2400, () => hello.classList.add('is-counting')); // a slow fade that starts with the mouth, whole just after it's drawn
+  }
   at(2400, () => hello.classList.add('is-smiling')); // mouth draws itself, left to right (1 s)
   at(3600, () => hello.classList.add('is-winking')); // one little wink (~0.5 s)
   at(5600, () => hello.classList.add('is-out')); // hold, then everything fades out (2 s)

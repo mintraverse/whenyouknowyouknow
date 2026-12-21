@@ -98,6 +98,13 @@ const stars = [0, 1, 2, 3];
           <circle class="hello__eye" cx="9.1" cy="9.9" r=".9" />
           <circle class="hello__eye hello__eye--wink" cx="14.9" cy="9.9" r=".9" />
         </svg>
+        <!-- 21–24 Dec only (page.ts): little sparkles around the face, and "N days until christmas" once the smile is drawn -->
+        <span class="hello__sparks" data-hello-sparks aria-hidden="true" hidden>
+          {[0, 1, 2].map((i) => (
+            <svg class={`hello__spark hello__spark--${i}`} viewBox="0 0 20 20"><path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z" /></svg>
+          ))}
+        </span>
+        <p class="hello__count" data-hello-count lang="en" hidden></p>
       </div>
       <div class="whisper" data-whisper aria-live="polite"></div>
       <p class="nudge" data-nudge aria-live="polite"></p>

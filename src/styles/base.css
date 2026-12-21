@@ -212,6 +212,53 @@ a {
   opacity: 1;
 }
 
+/* 21–24 Dec: little sparkles around the face (they come with the eyes and twinkle softly),
+   and "N days until christmas" just under it, once the smile is drawn; all of it fades out with the face */
+.hello__sparks { position: absolute; inset: 0; pointer-events: none; }
+.hello .hello__spark {
+  position: absolute;
+  width: 18%;
+  height: 18%;
+  fill: rgb(255 236 200); /* champagne, like the tree's top star */
+  stroke: none;
+  filter: drop-shadow(0 0 3px rgb(255 228 180 / 0.7));
+  opacity: 0;
+  scale: 0.4;
+  transition: opacity 1.6s cubic-bezier(0.45, 0, 0.55, 1), scale 1.6s cubic-bezier(0.45, 0, 0.55, 1);
+}
+/* the big one in soft mint, the left one in lavender, the small one stays champagne */
+.hello .hello__spark--0 { left: 88%; top: 2%; fill: rgb(184 240 228); filter: drop-shadow(0 0 3px rgb(168 233 224 / 0.7)); }
+.hello .hello__spark--1 { left: -14%; top: 22%; width: 12%; height: 12%; transition-delay: 450ms; fill: rgb(204 194 240); filter: drop-shadow(0 0 3px rgb(180 167 214 / 0.75)); }
+.hello .hello__spark--2 { left: 96%; top: 50%; width: 10%; height: 10%; transition-delay: 900ms; }
+.hello.is-eyes .hello__spark {
+  opacity: 1;
+  scale: 1;
+  animation: hello-twinkle 2.4s ease-in-out 1.6s infinite;
+}
+.hello.is-eyes .hello__spark--1 { animation-delay: 2.2s; }
+.hello.is-eyes .hello__spark--2 { animation-delay: 2.8s; }
+@keyframes hello-twinkle {
+  0%, 100% { opacity: 1; scale: 1; }
+  50% { opacity: 0.45; scale: 0.72; }
+}
+.hello__count {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 0.5rem);
+  translate: -50% 0;
+  margin: 0;
+  white-space: nowrap;
+  font-family: var(--font-mono); /* the same small voice as "made you smile?" */
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: rgb(var(--ink) / 0.92);
+  /* a light white halo */
+  text-shadow: 0 0 8px rgb(255 255 255 / 0.28), 0 0 18px rgb(255 255 255 / 0.14);
+  opacity: 0;
+  transition: opacity 1.8s cubic-bezier(0.45, 0, 0.55, 1); /* slow and soft, like the eyes */
+}
+.hello.is-counting .hello__count { opacity: 1; }
+
 /* the nudge: one quieter line, asked once (fade in 1.8 s, hold 7 s, fade out 2.5 s) */
 .nudge {
   position: absolute;
