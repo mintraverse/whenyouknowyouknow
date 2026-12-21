@@ -177,6 +177,66 @@ const GREET_HOLD = 60 + 2200 + 5000;
 // after the words (4.2–6.2 s); the words come in once it's ~80% there (5.32 s, 2.2 s fade, clear at 7.52 s; a second
 // line 1.4 s behind), then stay ~5 s. New Year's fireworks do the same
 const introHold = (lines: number) => 7520 + (lines - 1) * 1400 + 5000;
+// Christmas Day: the three hello stars of 21–24 Dec fly onto the tree first, so its slide and words wait 2.3 s more
+const TREE_FLIGHT = 2300;
+/** a four-point sparkle (the hello stars' own shape) centred on (x, y), r from the centre to a point */
+const spark4 = (x: number, y: number, r: number) => {
+  const k = r * 0.12;
+  const f = (n: number) => n.toFixed(2);
+  return `M${f(x)} ${f(y - r)}Q${f(x + k)} ${f(y - k)} ${f(x + r)} ${f(y)}Q${f(x + k)} ${f(y + k)} ${f(x)} ${f(y + r)}Q${f(x - k)} ${f(y + k)} ${f(x - r)} ${f(y)}Q${f(x - k)} ${f(y - k)} ${f(x)} ${f(y - r)}Z`;
+};
+
+/**
+ * Christmas Day links back to 21–24 Dec: the three little stars that sat around the hello smile appear where they were,
+ * twinkle while the tree draws itself, then (0.4 s after) the mint one curves up onto the treetop, warming to its
+ * champagne, and lights up with one soft halo while the whole tree brightens a little; the lavender and champagne ones
+ * then settle on its branches as sparkles. Timers live in helloT, so moving the sun cuts it short (helloDone fades them).
+ */
+function xmasStars(tree: SVGSVGElement) {
+  const wrap = $('[data-hello-sparks]');
+  if (!hello || !wrap) return;
+  const sparks = Array.from(wrap.querySelectorAll<SVGSVGElement>('.hello__spark'));
+  const target = (sel: string) => tree.querySelector<SVGGraphicsElement>(sel);
+  if (sparks.length < 3) return;
+  tree.classList.add('has-flight');
+  wrap.hidden = false;
+  void wrap.offsetWidth; // let them exist (unseen) first, so they melt in instead of popping
+  hello.classList.add('is-xmas');
+  const at = (ms: number, fn: () => void) => helloT.push(window.setTimeout(fn, ms));
+  const fly = (src: SVGSVGElement, to: SVGGraphicsElement | null, ms: number, done: () => void, warm = false) => {
+    if (!to) return;
+    const hr = hello.getBoundingClientRect();
+    const a = src.getBoundingClientRect();
+    const b = to.getBoundingClientRect();
+    const clone = src.cloneNode(true) as SVGSVGElement;
+    clone.classList.add('xmas-fly');
+    Object.assign(clone.style, { left: `${a.left - hr.left}px`, top: `${a.top - hr.top}px`, width: `${a.width}px`, height: `${a.height}px` });
+    hello.append(clone);
+    src.style.visibility = 'hidden';
+    const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    const bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    const cx = (ax + bx) / 2 + (bx - ax) * 0.15, cy = Math.min(ay, by) - Math.max(50, Math.abs(bx - ax) * 0.6); // a soft arc, up and over
+    const s = b.width / a.width;
+    const from = [184, 240, 228], champ = [255, 230, 181];
+    const frames: Keyframe[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20, u = 1 - t;
+      const x = u * u * ax + 2 * u * t * cx + t * t * bx - ax;
+      const y = u * u * ay + 2 * u * t * cy + t * t * by - ay;
+      const f: Keyframe = { transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${(1 + (s - 1) * t).toFixed(3)})` };
+      if (warm) f.fill = `rgb(${from.map((c, j) => Math.round(c + (champ[j] - c) * t)).join(' ')})`;
+      frames.push(f);
+    }
+    clone.animate(frames, { duration: ms, easing: 'cubic-bezier(0.45, 0, 0.55, 1)', fill: 'forwards' }).onfinish = () => {
+      clone.remove();
+      done();
+    };
+  };
+  // the line comes in 60 ms after this; the tree draws 0.3–2.7 s after that
+  at(3160, () => fly(sparks[0], target('.greet-tree__star'), 1350, () => tree.classList.add('is-lit'), true));
+  at(4760, () => fly(sparks[1], target('.greet-tree__orn--lav'), 1000, () => tree.classList.add('is-orn-a')));
+  at(4960, () => fly(sparks[2], target('.greet-tree__orn--ch'), 1000, () => tree.classList.add('is-orn-b')));
+}
 
 /** lines appear one by one, stay ~9 s, then the sky is quiet again */
 let phaseOn = false; // a phase line is up (or on its way): the night's first shooting star waits for it to fade
@@ -228,7 +288,10 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       tree.setAttribute('aria-hidden', 'true');
       tree.innerHTML =
         '<path class="greet-tree__tree" pathLength="1" d="M10 6.2 6.8 10.6h1.8l-3.2 4.5h2.2l-3.4 5h11.6l-3.4-5h2.2l-3.2-4.5h1.8Z M10 20.1v2.9"/>' +
-        '<path class="greet-tree__star" d="M10 .4Q10.45 2.55 12.6 3 10.45 3.45 10 5.6 9.55 3.45 7.4 3 9.55 2.55 10 .4Z"/>';
+        '<path class="greet-tree__star" d="M10 .4Q10.45 2.55 12.6 3 10.45 3.45 10 5.6 9.55 3.45 7.4 3 9.55 2.55 10 .4Z"/>' +
+        // two little sparkles that hang on its branches on Christmas Day (the hello stars of 21–24 Dec, see xmasStars)
+        `<path class="greet-tree__orn greet-tree__orn--lav" d="${spark4(7.9, 13.3, 1.5)}"/>` +
+        `<path class="greet-tree__orn greet-tree__orn--ch" d="${spark4(12.5, 17.5, 1.2)}"/>`;
       ps[ps.length - 1].append('\u00a0', tree);
     }
     // the New Year greeting ends on two tiny fireworks: a bigger mint one, a smaller lavender one, champagne sparkles.
@@ -270,6 +333,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       const r = icon$.getBoundingClientRect();
       const wb = whisper.getBoundingClientRect(); // the whole screen on desktop, left of the dial on phones
       icon$.style.setProperty('--slide', `${(wb.left + wb.width / 2 - (r.left + r.width / 2)).toFixed(1)}px`);
+      if (icon === 'tree') xmasStars(icon$);
     }
     // phase lines and the name's secret come one line at a time; the wish's second line follows 700 ms behind
     // (an intro greeting shows its lines at once: the icon draws itself first; the words' own timing is in the CSS)
@@ -282,7 +346,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       kind === 'phase' ? 9600 + (ps.length - 1) * gap
       : kind === 'name' ? 12500 + (ps.length - 1) * gap
       : kind === 'wish' ? 9200 + (ps.length - 1) * gap
-      : kind === 'greet' ? (intro && !reduced() ? introHold(ps.length) : GREET_HOLD + (ps.length - 1) * gap)
+      : kind === 'greet' ? (intro && !reduced() ? introHold(ps.length) + (icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (ps.length - 1) * gap)
       : 7100;
     whisperT.push(window.setTimeout(() => {
       ps.forEach((p) => p.classList.remove('is-in'));
@@ -321,7 +385,7 @@ if (hello && !reduced() && !isChristmasDay() && !isNewYearDay() && !isMissionDay
     const count = $('[data-hello-count]');
     if (sparks) sparks.hidden = false;
     if (count) {
-      count.textContent = `${left} ${left === 1 ? 'day' : 'days'} until christmas`;
+      count.textContent = left === 1 ? 'one more sleep until christmas' : `${left} days until christmas`; // 24 Dec: one more sleep
       count.hidden = false;
     }
     hello.setAttribute('aria-hidden', 'false');
@@ -354,7 +418,7 @@ function firstWords() {
   helloT.push(window.setTimeout(() => {
     helloT = [];
     maybeSayPhase(clock.hour(), true);
-  }, (intro ? introHold(greet.lines.length) : GREET_HOLD + (greet.lines.length - 1) * 1400) + 2000));
+  }, (intro ? introHold(greet.lines.length) + (greet.icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (greet.lines.length - 1) * 1400) + 2000));
 }
 
 // ───────── hidden wonders ─────────

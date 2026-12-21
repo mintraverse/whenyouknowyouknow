@@ -32,9 +32,11 @@ let forcedDay: string | null = null; // local preview only (?day=12-25)
 export const forceDay = (mmdd: string | null) => { forcedDay = mmdd; };
 export const isChristmasDay = () => (forcedDay ?? today()) === '12-25';
 export const isNewYearDay = () => (forcedDay ?? today()) === '01-01';
-/** 21–24 Dec (calendar date): days left until 25 Dec, for the hello smile's little countdown; otherwise null */
+/** 21–24 Dec: days left until 25 Dec, for the hello smile's little countdown; otherwise null.
+ *  Counted like the nights (Mintra, 2026-12-21): before 06:00 it's still the day before, so "one more sleep"
+ *  starts at 06:00 on 24 Dec, once there really is just one sleep left. (25 Dec itself is the tree from 00:00.) */
 export const daysToChristmas = (): number | null => {
-  const t = forcedDay ?? today();
+  const t = forcedDay ?? evening();
   const m = /^12-(2[1-4])$/.exec(t);
   return m ? 25 - Number(m[1]) : null;
 };

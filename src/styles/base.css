@@ -236,6 +236,18 @@ a {
   animation: hello-twinkle 2.4s ease-in-out 1.6s infinite;
 }
 .hello.is-eyes .hello__spark--1 { animation-delay: 2.2s; }
+/* 25 Dec: the same three stars melt in one by one while the tree draws itself (0.3–2.7 s), each over 1.4 s,
+   start twinkling only once fully in, then fly onto the tree (page.ts xmasStars) */
+.hello.is-xmas .hello__spark {
+  opacity: 1;
+  scale: 1;
+  transition-duration: 1.4s;
+  transition-delay: 0.35s;
+  animation: hello-twinkle 2.4s ease-in-out 1.9s infinite;
+}
+.hello.is-xmas .hello__spark--1 { transition-delay: 0.95s; animation-delay: 2.5s; }
+.hello.is-xmas .hello__spark--2 { transition-delay: 1.55s; animation-delay: 3.1s; }
+.hello .xmas-fly { animation: none !important; transition: none !important; opacity: 1 !important; scale: 1 !important; }
 .hello.is-eyes .hello__spark--2 { animation-delay: 2.8s; }
 @keyframes hello-twinkle {
   0%, 100% { opacity: 1; scale: 1; }
@@ -642,6 +654,57 @@ a {
   45% { opacity: 1; transform: scale(1.35); }
   100% { opacity: 1; transform: scale(1); }
 }
+/* Christmas Day: the three hello stars fly onto the tree first (page.ts xmasStars), so the slide and words wait 2.3 s (the dressed tree stays still ~0.5 s after the last sparkle lands) */
+.line.is-intro .greet-tree.has-flight { animation-delay: 6.5s; }
+.line.is-intro:has(.has-flight) .phrase { animation-delay: 7.62s; }
+.line.is-intro .greet-tree.has-flight .greet-tree__star { opacity: 0; animation: none; }
+/* the mint star arrives, now champagne: it brightens with one soft white halo, then breathes like before */
+.line.is-intro .greet-tree.has-flight.is-lit .greet-tree__star {
+  opacity: 1;
+  animation:
+    greet-lit 1.3s ease-out both,
+    greet-star 2.8s ease-in-out 1.6s infinite;
+}
+@keyframes greet-lit {
+  0% { filter: drop-shadow(0 0 1.6px rgb(255 230 181 / 0.8)) drop-shadow(0 0 0 rgb(255 250 240 / 0)); }
+  35% { filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.95)) drop-shadow(0 0 8px rgb(255 246 228 / 0.85)); }
+  100% { filter: drop-shadow(0 0 1.6px rgb(255 230 181 / 0.8)) drop-shadow(0 0 0 rgb(255 250 240 / 0)); }
+}
+/* …and the whole tree glows up with it, gently, and stays a touch brighter */
+.line.is-intro .greet-tree.has-flight.is-lit .greet-tree__tree {
+  animation:
+    greet-draw 2.4s cubic-bezier(0.45, 0, 0.55, 1) 0.3s forwards,
+    greet-tree-glow 1.8s ease-out 0.15s forwards;
+}
+@keyframes greet-tree-glow {
+  0% { filter: drop-shadow(0 0 1.5px rgb(168 233 224 / 0.55)); }
+  40% { filter: drop-shadow(0 0 4px rgb(205 246 240 / 0.95)); }
+  100% { filter: drop-shadow(0 0 2.2px rgb(168 233 224 / 0.75)); }
+}
+[data-v='b'][data-b-lit] .line.is-intro .greet-tree.has-flight.is-lit .greet-tree__tree {
+  animation:
+    greet-draw 2.4s cubic-bezier(0.45, 0, 0.55, 1) 0.3s forwards,
+    greet-tree-glow-day 1.8s ease-out 0.15s forwards;
+}
+@keyframes greet-tree-glow-day {
+  0% { filter: drop-shadow(0 0 0.7px rgb(52 104 116 / 0.6)) drop-shadow(0 0 2.5px rgb(74 128 140 / 0.35)); }
+  40% { filter: drop-shadow(0 0 0.7px rgb(52 104 116 / 0.6)) drop-shadow(0 0 5px rgb(255 255 255 / 0.9)); }
+  100% { filter: drop-shadow(0 0 0.7px rgb(52 104 116 / 0.6)) drop-shadow(0 0 3px rgb(255 255 255 / 0.6)); }
+}
+/* the lavender and champagne stars, now little sparkles on its branches */
+.greet-tree__orn {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.greet-tree__orn--lav { fill: rgb(204 194 240); filter: drop-shadow(0 0 1.2px rgb(180 167 214 / 0.8)); }
+.greet-tree__orn--ch { fill: rgb(255 236 200); filter: drop-shadow(0 0 1.2px rgb(255 228 180 / 0.8)); }
+.greet-tree.is-orn-a .greet-tree__orn--lav,
+.greet-tree.is-orn-b .greet-tree__orn--ch {
+  opacity: 1;
+  animation: greet-star 2.8s ease-in-out 0.6s infinite;
+}
+.greet-tree.is-orn-b .greet-tree__orn--ch { animation-delay: 1.5s; }
 @keyframes greet-slide { to { transform: translateX(0) scale(1); } }
 @keyframes greet-words-in {
   from { opacity: 0; filter: blur(3px); }
