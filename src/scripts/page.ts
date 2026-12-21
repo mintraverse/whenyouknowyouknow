@@ -111,6 +111,32 @@ let nudgeWaitT = 0;
 let nudgeT: number[] = [];
 const QUIET = 2750; // the sky stays silent this long before asking
 
+// ───────── the time dial waits its turn (Mintra, 2026-12-21) ─────────
+// smile → the day's words → (if they haven't smiled) the nudge; once the last of these is ~70% faded out,
+// the dial on the right fades in slowly (1.5 s), and only then its little "move the sun" hint
+const dialWrapEl = $('[data-dial-wrap]');
+let dialIn = false;
+let dialT = 0;
+let afterDialIn: (() => void) | null = null;
+function revealDial(afterMs = 0) {
+  if (dialIn || !dialWrapEl) return;
+  clearTimeout(dialT);
+  dialT = window.setTimeout(() => {
+    if (dialIn) return;
+    dialIn = true;
+    dialWrapEl.inert = false;
+    dialWrapEl.classList.add('is-in');
+    afterDialIn?.();
+  }, afterMs);
+}
+if (dialWrapEl) {
+  if (reduced()) { dialIn = true; dialWrapEl.classList.add('is-in', 'is-still'); }
+  else {
+    dialWrapEl.inert = true; // not there yet: nothing to reach
+    window.setTimeout(() => revealDial(), 45000); // whatever happens, it never stays away longer than this
+  }
+}
+
 function scheduleNudge(afterMs: number) {
   clearTimeout(nudgeWaitT);
   if (nudged || !nudgeEl) return;
@@ -118,6 +144,7 @@ function scheduleNudge(afterMs: number) {
 }
 
 function showNudge() {
+  if (smileWrap?.classList.contains('is-bloomed')) revealDial(); // they've smiled already: no question, the dial comes
   if (nudged || !nudgeEl || smileWrap?.classList.contains('is-bloomed')) return;
   if (littleNote?.isOpen()) return; // asked again once the note has gone (its onClose)
   nudged = true;
@@ -148,6 +175,7 @@ function endNudge(quick: boolean) {
   nudgeT = [];
   nudgeEl.classList.toggle('is-leaving', quick);
   nudgeEl.classList.remove('is-in');
+  revealDial(quick ? 630 : 1750); // ~70% into its fade (0.9 s quick / 2.5 s slow)
   smileWrap?.classList.remove('is-hushed');
   constellations.hold(false);
 }
@@ -350,7 +378,11 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       : 7100;
     whisperT.push(window.setTimeout(() => {
       ps.forEach((p) => p.classList.remove('is-in'));
-      if (kind === 'phase') { phaseOn = false; phaseCue('out'); }
+      if (kind === 'phase') {
+        phaseOn = false;
+        phaseCue('out');
+        if (nudged) revealDial(1400); // already smiled: no nudge to wait for; ~70% into the words' 2 s fade
+      }
     }, hold));
     scheduleNudge(hold + 2000); // once these lines have melted away (2 s), and the sky has been quiet
   }, swap));
@@ -1157,7 +1189,11 @@ const hint = $('[data-dial-hint]');
 const HINT_KEY = 'wykyk:moved-the-sun';
 const seenHint = () => { try { return localStorage.getItem(HINT_KEY) === '1'; } catch { return false; } };
 let hintT = 0;
-if (hint && !seenHint()) hintT = window.setTimeout(() => hint.classList.add('is-in'), 3200);
+// it waits for the dial itself (revealDial): a moment after the dial has come in
+if (hint && !seenHint()) {
+  const showHint = () => { hintT = window.setTimeout(() => hint.classList.add('is-in'), 1800); };
+  if (dialIn) showHint(); else afterDialIn = showHint;
+}
 function dropHint() {
   if (!hint) return;
   clearTimeout(hintT);

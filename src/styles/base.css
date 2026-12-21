@@ -941,6 +941,9 @@ a {
 /* ───────── time dial ───────── */
 .dial {
   --t: 0.5;
+  /* it waits its turn: in slowly once the first words (and the nudge) are ~70% gone (page.ts revealDial) */
+  opacity: 0;
+  transition: opacity 1.5s cubic-bezier(0.45, 0, 0.55, 1);
   position: absolute;
   right: calc(var(--safe-r) + var(--edge));
   top: 50%;
@@ -1165,10 +1168,11 @@ a {
   white-space: nowrap;
   color: rgb(var(--ink) / 0.8);
   opacity: 0;
-  transform: translateY(-0.3em);
+  transform: translateY(-0.15em);
+  /* a slow, soft melt in (was 1.4 s) */
   transition:
-    opacity 1.4s var(--ease),
-    transform 1.4s var(--ease);
+    opacity 2.6s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 2.6s cubic-bezier(0.45, 0, 0.55, 1);
   pointer-events: none;
 }
 
@@ -1818,6 +1822,9 @@ a {
   outline-offset: 3px;
   border-radius: 4px;
 }
+
+.dial.is-in { opacity: 1; }
+.dial.is-still { transition: none; }
 
 /* the log floats free of everything: the smile and the signature never move.
    Desktop: it opens to the right of the signature, its last line on the signature's line.
