@@ -20,9 +20,5 @@ export type Note = {
   end?: string;
 };
 
-// the first note (Mintra, 2026-12-18): up until the end of 24 Dec; on 25 Dec the envelope is gone and the tree says hello
-export const note: Note | null = {
-  id: '2026-12-hug',
-  lines: ['เผื่อวันนี้คุณต้องการกอดสักหนึ่งกอด', 'เค้าฝากไว้ตรงนี้นะคะ ♡'],
-  end: '2026-12-24',
-};
+// no note right now (the first one, 18–21 Dec 2026, was taken down early by Mintra on 21 Dec)
+export const note: Note | null = null;
