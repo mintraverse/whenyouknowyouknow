@@ -3,6 +3,11 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  # the weather (MET Norway): every 6 hours (MET updates forecasts outside the Nordic region every 6 hours),
+  # at an odd minute as MET asks (not on the hour); each run rebuilds and redeploys what is on main,
+  # with a fresh public/weather.json
+  schedule:
+    - cron: '23 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -24,6 +29,12 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
+      # hourly forecasts for Chiang Mai and Bangkok into public/weather.json (never fails the build:
+      # if MET Norway can't be reached, the last forecast is kept, or the page simply shows no weather)
+      - name: Weather (MET Norway)
+        run: node scripts/fetch-weather.mjs
+        env:
+          WEATHER_PREV_URL: https://mintraverse.space/whenyouknowyouknow/weather.json
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5
         with:

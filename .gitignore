@@ -6,3 +6,6 @@ dist/
 
 # A Little Note: the local placeholder note (never public)
 src/data/note.preview.ts
+
+# Weather: written by scripts/fetch-weather.mjs at build time (GitHub Actions), never committed
+public/weather.json

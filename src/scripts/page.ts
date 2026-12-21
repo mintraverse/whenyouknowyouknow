@@ -16,6 +16,7 @@ if (devQ?.get('day') && /^\d{2}-\d{2}$/.test(devQ.get('day')!)) forceDay(devQ.ge
 import { isSecretMinute, starAt } from './constellations';
 import { note as liveNote, type Note } from '../data/note';
 import { isNoteActive, mountNote, setReadId } from './note';
+import { bangkokHour, citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
 import { clock, cloudClear, constellations, mix, moonSky, mountSky, onSky, phaseCue, shootingStarAt, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
@@ -118,6 +119,136 @@ const dialWrapEl = $('[data-dial-wrap]');
 let dialIn = false;
 let dialT = 0;
 let afterDialIn: (() => void) | null = null;
+
+// ───────── weather & temperature: a little discovery under the dial (Mintra, 2026-12-22) ─────────
+// The sky stays as clean as it always was. While the dial is at now, a tap on the time brings in the weather of
+// two cities, in `↺ now`'s place under the rail: CNX and BKK, the hour it is for, and the credit. It melts away on
+// a second tap of the time, a tap anywhere else (but the credit's links), Escape, moving the sun, or anything
+// else being opened. Back at now it stays away until the time is tapped again; never next to a pretend time.
+// The data: MET Norway's hourly forecast for the middle of Chiang Mai and Bangkok, fetched by GitHub Actions
+// every 6 hours into the site's own weather.json (scripts/fetch-weather.mjs). The page picks this hour (Bangkok
+// time) and moves on with the clock; with no fitting hour there is simply no weather. No visitor location,
+// no permission, no third party, no tracking.
+const wxEl = $('[data-wx]');
+const wxRows = $('[data-wx-rows]');
+const wxWhenEl = $('[data-wx-when]');
+const timeTap = $<HTMLButtonElement>('[data-time-tap]');
+const SKIES: Sky[] = ['clear', 'partly', 'cloudy', 'rain'];
+const HOUR = 3600000;
+const wxOff = import.meta.env.DEV && devQ?.get('wx') === 'off';
+let wxCities: CityWeather[] | null = null;
+let wxHour = 0; // the hour (ms, UTC) the cities are for
+let wxMock = false; // local preview with made-up weather (?cnx= / ?bkk= / ?cnxt= / ?bkkt=)
+let forecast: Forecast | null = null;
+if (import.meta.env.DEV && wxEl && !wxOff && ['cnx', 'bkk', 'cnxt', 'bkkt'].some((k) => devQ?.has(k))) {
+  const sky = (v: string | null | undefined, d: Sky) => (SKIES.includes(v as Sky) ? (v as Sky) : d);
+  const temp = (v: string | null | undefined, d: number) => (v && !Number.isNaN(Number(v)) ? Number(v) : d);
+  wxMock = true;
+  wxCities = [
+    { code: 'CNX', name: 'Chiang Mai', sky: sky(devQ?.get('cnx'), 'clear'), temp: temp(devQ?.get('cnxt'), 19) },
+    { code: 'BKK', name: 'Bangkok', sky: sky(devQ?.get('bkk'), 'cloudy'), temp: temp(devQ?.get('bkkt'), 27) },
+  ];
+  wxHour = Date.now() - (Date.now() % HOUR);
+}
+const wxNight = () => {
+  // the icons' own _day / _night wins; this is for the rest (and the made-up preview, which follows the dial)
+  const h = wxMock ? clock.hour() : ((wxHour / HOUR + 7) % 24);
+  return h < 6 || h >= 18.25; // roughly sunrise and sunset in Thailand in December
+};
+const wxWhen = () => (wxMock ? `${String(Math.floor(clock.hour())).padStart(2, '0')}:00` : bangkokHour(wxHour));
+let wxKey = '';
+/** (re)draw the two cities and the hour when they change (the credit and its links are never redrawn) */
+function paintWx(force = false) {
+  if (!wxRows || !wxCities) return;
+  const night = wxNight();
+  const key = `${wxHour}|${night}|${wxCities.map((c) => `${c.sky}${c.night}${c.temp}`).join('|')}`;
+  if (!force && key === wxKey) return;
+  wxKey = key;
+  paintWeather(wxRows, wxCities, night);
+  if (wxWhenEl) wxWhenEl.textContent = `${wxMock ? 'mock preview' : 'hourly forecast'} · ${wxWhen()}`;
+}
+/** the time can be tapped only while it's now, the dial is in, and there is weather for this hour */
+function syncTimeTap() {
+  if (!timeTap) return;
+  timeTap.disabled = !(wxCities && clock.isNow && dialIn);
+}
+let wxOpen = false;
+let wxT = 0;
+function openWeather() {
+  if (!wxEl || !wxCities || !clock.isNow || !dialIn || !dialWrapEl || wxOpen) return;
+  wxOpen = true;
+  window.clearTimeout(wxT);
+  timeTap?.setAttribute('aria-expanded', 'true');
+  hideAside(true); // one voice at a time
+  if (littleNote?.isOpen()) littleNote.close(true);
+  // "move the sun, find another sky." is still there: it melts away first (this visit only; it isn't marked seen)
+  let wait = 0;
+  if (hint?.classList.contains('is-in')) {
+    window.clearTimeout(hintT);
+    hint.classList.remove('is-in');
+    wait = reduced() ? 0 : 900;
+  }
+  paintWx(true);
+  wxEl.classList.remove('is-quick');
+  wxEl.hidden = false;
+  dialWrapEl.classList.add('has-wx');
+  void wxEl.offsetWidth;
+  wxT = window.setTimeout(() => wxOpen && wxEl.classList.add('is-in'), wait);
+}
+function closeWeather(quick = false) {
+  if (!wxEl || !dialWrapEl || !wxOpen) return;
+  wxOpen = false;
+  window.clearTimeout(wxT);
+  timeTap?.setAttribute('aria-expanded', 'false');
+  wxEl.classList.toggle('is-quick', quick);
+  wxEl.classList.remove('is-in');
+  wxT = window.setTimeout(() => {
+    if (wxOpen) return;
+    wxEl.hidden = true;
+    dialWrapEl.classList.remove('has-wx');
+  }, quick ? 500 : 1100);
+}
+async function loadForecast() {
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/weather.json`, { cache: 'no-cache' });
+    forecast = r.ok ? ((await r.json()) as Forecast) : null;
+  } catch {
+    forecast = null; // offline, or no weather.json in this build: no weather, that's all
+  }
+}
+function pickHour() {
+  if (wxMock) { wxHour = Date.now() - (Date.now() % HOUR); return; }
+  const got = forecast ? citiesAt(forecast, Date.now()) : null;
+  wxCities = got?.cities ?? null;
+  wxHour = got?.hour ?? 0;
+}
+/** on load, then at the top of every hour (the page may stay open): pick this hour's forecast. Each hour the
+ *  file is read again (from this site, a quick check), so a page left open picks up the newer forecasts too */
+async function wxTick(first: boolean) {
+  if (!wxMock && (!first || !forecast)) await loadForecast();
+  pickHour();
+  if (!wxCities) closeWeather(true);
+  else paintWx(); // if it's open, the new hour shows in place
+  syncTimeTap();
+  window.setTimeout(() => wxTick(false), HOUR - (Date.now() % HOUR) + 3000);
+}
+if (wxEl && !wxOff) void wxTick(true);
+if (timeTap && wxEl) {
+  timeTap.addEventListener('click', () => (wxOpen ? closeWeather() : openWeather()));
+  document.addEventListener('click', (e) => {
+    const t = e.target as Element;
+    if (!wxOpen || !t.isConnected) return;
+    if (t.closest('[data-time-tap], .wx__credit a')) return;
+    closeWeather();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !wxOpen) return;
+    const inside = (document.activeElement as Element | null)?.closest('.wx');
+    closeWeather();
+    if (inside) timeTap.focus({ preventScroll: true });
+  });
+}
+
 function revealDial(afterMs = 0) {
   if (dialIn || !dialWrapEl) return;
   clearTimeout(dialT);
@@ -126,6 +257,7 @@ function revealDial(afterMs = 0) {
     dialIn = true;
     dialWrapEl.inert = false;
     dialWrapEl.classList.add('is-in');
+    syncTimeTap();
     afterDialIn?.();
   }, afterMs);
 }
@@ -1182,6 +1314,9 @@ function placeDial(h: number) {
   dialTime.textContent = fmt(Number(dial.value) / 60);
   dial.setAttribute('aria-valuetext', dialTime.textContent); // read as "23:00", not "1380"
   nowBtn.toggleAttribute('hidden', clock.isNow);
+  if (!clock.isNow) closeWeather(true); // moving the sun: the weather melts away, `↺ now` steps in after it
+  syncTimeTap();
+  paintWx();
 }
 
 // a small invitation the first time; it fades once the sun has been moved
@@ -1191,7 +1326,8 @@ const seenHint = () => { try { return localStorage.getItem(HINT_KEY) === '1'; } 
 let hintT = 0;
 // it waits for the dial itself (revealDial): a moment after the dial has come in
 if (hint && !seenHint()) {
-  const showHint = () => { hintT = window.setTimeout(() => hint.classList.add('is-in'), 1800); };
+  // with the weather: after it has settled in, so the two don't arrive together
+  const showHint = () => { hintT = window.setTimeout(() => { if (!wxOpen) hint.classList.add('is-in'); }, 1800); };
   if (dialIn) showHint(); else afterDialIn = showHint;
 }
 function dropHint() {
@@ -1401,6 +1537,43 @@ fitTag();
 window.addEventListener('resize', fitTag);
 document.fonts?.ready.then(fitTag);
 
+// local preview: the weather on/off, real (weather.json) or made up, and each made-up city's sky
+if (import.meta.env.DEV && wxEl && devQ) {
+  const panel = document.createElement('div');
+  panel.className = 'dev-note dev-wx';
+  const label = (c: CityWeather) => `${c.code} ${c.sky} ${c.temp}°`;
+  const btn = (text: string, fn: (b: HTMLButtonElement) => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.addEventListener('click', () => fn(b));
+    panel.append(b);
+    return b;
+  };
+  const go = (set: Record<string, string | null>) => {
+    const url = new URL(location.href);
+    Object.entries(set).forEach(([k, v]) => (v === null ? url.searchParams.delete(k) : url.searchParams.set(k, v)));
+    location.href = url.toString();
+  };
+  btn(wxOff ? 'weather: off' : 'weather: on', () => go({ wx: wxOff ? null : 'off' })).classList.toggle('is-on', !wxOff);
+  if (!wxOff) {
+    btn(wxMock ? 'data: mock' : 'data: MET Norway', () =>
+      go(wxMock ? { cnx: null, bkk: null, cnxt: null, bkkt: null } : { cnx: 'clear', bkk: 'cloudy' }));
+  }
+  if (wxMock) wxCities?.forEach((c, i) => {
+    btn(label(c), (b) => {
+      c.sky = SKIES[(SKIES.indexOf(c.sky) + 1) % SKIES.length];
+      c.night = undefined;
+      b.textContent = label(c);
+      const url = new URL(location.href);
+      url.searchParams.set(i ? 'bkk' : 'cnx', c.sky);
+      history.replaceState(null, '', url);
+      paintWx(true);
+    });
+  });
+  document.body.append(panel);
+}
+
 if (devQ) {
   const at = devQ.get('at');
   if (at && /^\d{1,2}:\d{2}$/.test(at)) {
@@ -1408,7 +1581,7 @@ if (devQ) {
     // as if the page had been opened at that time: the hello and the first words play as usual
     const m = (hh * 60 + mm) % 1440;
     dial.value = String(m);
-    clock.setMinute(m);
+    clock.pretendNow(m); // …and it counts as now (the weather shows, ↺ now comes back here)
     placeDial(clock.hour());
   }
   const show = devQ.get('show');

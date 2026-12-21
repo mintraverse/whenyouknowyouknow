@@ -107,6 +107,7 @@ export function skyAt(hour: number): SkyState {
 
 // ───────── clock: real time + the slider's offset ─────────
 let offsetMin = 0;
+let homeMin = 0; // where "now" is: 0, except in the local preview (?at=…), which treats that time as now
 export const clock = {
   /** hour of day, decimal, in the visitor's own time zone */
   hour(): number {
@@ -120,8 +121,13 @@ export const clock = {
     const now = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
     offsetMin = min - now;
   },
-  reset() { offsetMin = 0; },
-  get isNow() { return Math.abs(offsetMin) < 0.5; },
+  reset() { offsetMin = homeMin; },
+  get isNow() { return Math.abs(offsetMin - homeMin) < 0.5; },
+  /** local preview only: make this minute of the day count as "now" (↺ now comes back here) */
+  pretendNow(min: number) {
+    this.setMinute(min);
+    homeMin = offsetMin;
+  },
 };
 
 /** the constellations (one at a time, at night); the page can ask them to hold while it speaks */

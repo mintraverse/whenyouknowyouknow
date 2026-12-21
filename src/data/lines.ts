@@ -71,6 +71,7 @@ export const wonders: string[] = [
   'did you look up today?',
   'a little sky, in case you missed it.',
   'i hope the sky is beautiful|where you are.', // | = where it breaks if it needs two lines
+  'two cities, one sky.', // a little secret (Mintra, 2026-12-22): the weather under the dial is for these two
   // and one more, especially
   'i hope something unexpectedly lovely happens to you today.',
   // for the days they doubt themselves

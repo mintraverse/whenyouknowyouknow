@@ -134,8 +134,22 @@ const stars = [0, 1, 2, 3];
           </span>
           <!-- a thin light along the path, travelling with the sun or moon -->
           <span class="dial__glow" aria-hidden="true"></span>
+          <!-- a little discovery: while it's now, tap the time for the weather in two cities (page.ts). An invisible,
+               larger tap area over the time only, beside the rail: dragging the sun or moon is untouched -->
+          <button type="button" class="dial__time-tap" data-time-tap aria-label="the weather now, Chiang Mai and Bangkok" aria-controls="wx-now" aria-expanded="false" disabled></button>
         </div>
-        <button type="button" class="dial__now" data-now hidden aria-label="back to now"><span aria-hidden="true">↺</span> now</button>
+        <!-- one place, two tenants: `↺ now` once the sun has been moved, and (only when the time is tapped, at now)
+             the weather of two cities, with the hour it is for and where the data comes from -->
+        <div class="dial__slot">
+          <button type="button" class="dial__now" data-now hidden aria-label="back to now"><span aria-hidden="true">↺</span> now</button>
+          <div class="wx" id="wx-now" data-wx hidden>
+            <div class="wx__rows" data-wx-rows role="img"></div>
+            <div class="wx__more">
+              <p class="wx__when" data-wx-when></p>
+              <p class="wx__credit">Based on data from <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway</a><br /><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></p>
+            </div>
+          </div>
+        </div>
         <p class="dial__hint" data-dial-hint aria-hidden="true">move the sun,<br />find another sky.</p>
       </div>
 
