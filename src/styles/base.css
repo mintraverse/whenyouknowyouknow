@@ -1258,7 +1258,10 @@ a {
   position: absolute;
   left: 50%;
   top: 50%;
-  translate: -50% -50%;
+  translate: calc(-50% + var(--wx-x, 0px)) calc(-50% + var(--wx-y, 0px)); /* --wx-*: under a pixel, to land on whole ones (page.ts) */
+  /* phones drew it on a layer of its own while it faded, then redrew it in place on whole pixels when the fade ended:
+     the thin ⓘ gave a tiny jump. It keeps its layer for as long as it's there (and is gone, hidden, otherwise) */
+  will-change: opacity;
   font-family: var(--font-mono);
   font-size: 9.5px;
   letter-spacing: 0.05em;
@@ -1333,17 +1336,21 @@ a {
 }
 .wx__more p { margin: 0; }
 /* ⓘ: drawn in the words' own thin line; an invisible, finger-sized tap area over the whole "hourly forecast ⓘ" */
-.wx__when { position: relative; }
+.wx__when {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  height: 12px;
+}
 .wx__info {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  margin: 0 0 0 0.15em;
+  width: 10px; /* whole pixels: its line stays crisp and still */
+  height: 10px;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  vertical-align: -0.12em;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1368,6 +1375,7 @@ a {
 .wx__credit {
   position: relative;
   line-height: 1.45;
+  will-change: opacity;
   opacity: 0;
   visibility: hidden;
   transition:

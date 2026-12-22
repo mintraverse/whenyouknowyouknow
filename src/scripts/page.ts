@@ -197,7 +197,12 @@ function openWeather() {
   wxEl.classList.remove('is-quick');
   wxEl.hidden = false;
   dialWrapEl.classList.add('has-wx');
-  void wxEl.offsetWidth;
+  // onto whole pixels: the dial is centred, so it can land on a fraction, and thin lines would shift as it settles
+  wxEl.style.removeProperty('--wx-x');
+  wxEl.style.removeProperty('--wx-y');
+  const at = wxEl.getBoundingClientRect();
+  wxEl.style.setProperty('--wx-x', `${(Math.round(at.right) - at.right).toFixed(3)}px`);
+  wxEl.style.setProperty('--wx-y', `${(Math.round(at.top) - at.top).toFixed(3)}px`);
   wxT = window.setTimeout(() => wxOpen && wxEl.classList.add('is-in'), wait);
 }
 function closeWeather(quick = false) {
