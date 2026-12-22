@@ -21,8 +21,7 @@
 
   --font-serif: 'Instrument Serif', 'Anuphan', Georgia, serif;
   --font-thai: 'Anuphan', system-ui, sans-serif;
-  --font-garamond: 'Cormorant Garamond', 'Instrument Serif', Georgia, serif; /* the name's secret */
-  --font-hand: 'Caveat', 'Instrument Serif', Georgia, cursive; /* handwriting: the words a star whispers */
+  --font-hand: 'Caveat', 'Instrument Serif', Georgia, cursive; /* handwriting: the words a star whispers, special days, the name's secret */
   --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -435,13 +434,35 @@ a {
   --halo-k: 0.65;
 }
 
-.line--wonder {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: clamp(1.35rem, 1.1rem + 1vw, 2rem);
-  line-height: 1.3;
+/* special days, a caught star, Vega at midnight, and the name's secret: all in the page's handwriting (Caveat,
+   Mintra 2026-12-22; were Instrument Serif and Cormorant Garamond italics). like a small handwritten note floating
+   in the sky, not a big card (P'Mek's review): ×1.2 at first, now 15% smaller (merry christmas 10%) */
+.line--wonder,
+.line--name {
+  --hand-k: 1.02;
+  --hand-size: calc(var(--hand-k) * clamp(1.35rem, 1.1rem + 1vw, 2rem));
+  font-family: var(--font-hand);
+  font-style: normal;
+  font-weight: 400;
+  font-size: var(--hand-size);
+  line-height: 1.2;
   text-wrap: balance;
   color: rgb(var(--ink));
+}
+
+.line--wonder:has(> .greet-tree) {
+  --hand-k: 1.08;
+}
+/* the little drawings at the end of a line keep their own size, whatever the words' */
+.line--wonder > svg {
+  font-size: calc(1em / var(--hand-k));
+}
+/* two lines sit close, like one sentence written on */
+.whisper[data-kind='greet'] {
+  gap: 0.4rem;
+}
+.whisper[data-kind='name'] {
+  gap: 0.3rem;
 }
 
 /* a caught shooting star's wish: the second line whispers on from the first, smaller, softer, closer */
@@ -449,7 +470,7 @@ a {
   gap: 0.2rem;
 }
 .whisper[data-kind='wish'] .line + .line {
-  font-size: calc(0.8 * clamp(1.35rem, 1.1rem + 1vw, 2rem));
+  font-size: calc(0.8 * var(--hand-size));
 }
 .whisper[data-kind='wish'] .line + .line.is-in {
   opacity: 0.88;
@@ -1869,15 +1890,6 @@ a {
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
-}
-.line--name {
-  font-family: var(--font-garamond);
-  font-style: italic;
-  font-weight: 500;
-  font-size: clamp(1.45rem, 1.15rem + 1.1vw, 2.15rem);
-  line-height: 1.3;
-  color: rgb(var(--ink));
-  text-wrap: balance;
 }
 @media (prefers-reduced-motion: reduce) {
   .tag__name::after,
