@@ -142,6 +142,39 @@ export const onSky = (cb: (s: SkyState) => void) => listeners.push(cb);
 /** the full moon (moonlight.ts): small stars near it dim a little */
 export { moonSky } from './moonlight';
 export const cloudClear = { x: 0, y: 0, rx: 0, ry: 0, target: 0, a: 0 };
+
+// ───────── the clouds follow the weather in Chiang Mai (prototype, Mintra, 2026-12-22) ─────────
+// Same clouds, same drawing, same colours: only how many of them are there. "partly" (and no weather at all) is the
+// sky as it always was; "clear" lets a couple of clouds go; "cloudy" and "rain" bring in a few more, thin veils first,
+// each a little see-through so they never pile up into a solid lid. Nothing is ever redrawn or moved: every cloud
+// keeps drifting on its own way and only its presence (0…1) changes, slowly. After dusk it all eases back to the
+// usual night sky, before the stars come out.
+export type CloudWeather = 'clear' | 'partly' | 'cloudy' | 'rain';
+/** less = how much of the usual clouds goes (share of their number); veil / heap / bank = how present the extra ones are
+ *  (thin high streaks, soft heaps, and a wide, very soft layer lower down) */
+const CLOUDS: Record<CloudWeather, { less: number; veil: number; heap: number; bank: number }> = {
+  clear: { less: 0.25, veil: 0, heap: 0, bank: 0 },
+  partly: { less: 0, veil: 0, heap: 0, bank: 0 },
+  cloudy: { less: 0, veil: 0.75, heap: 0.5, bank: 0 },
+  rain: { less: 0, veil: 0.8, heap: 0.8, bank: 0.7 },
+};
+const WEATHER_FADE = 45000; // ms, when the weather changes while the page is open
+const WEATHER_HELLO = 2500; // ms, for the first one, as the page opens
+let weatherWant: CloudWeather = 'partly';
+let weatherMs = 0; // how long the change now under way takes
+let weatherNew = false;
+let weatherKnown = false;
+/** the sky for this hour, or null when there is no forecast (= the usual sky) */
+export function setCloudWeather(w: CloudWeather | null, ms?: number) {
+  const want = w ?? 'partly';
+  const hello = !weatherKnown && performance.now() < 6000;
+  weatherKnown = true;
+  if (want === weatherWant) return;
+  weatherWant = want;
+  weatherMs = ms ?? (hello ? WEATHER_HELLO : WEATHER_FADE);
+  weatherNew = true;
+}
+
 /** if a tap at (x, y) caught a shooting star still crossing (or melting): where its head is, and ms until it's gone */
 let catchShoot: (x: number, y: number, peek?: boolean) => { x: number; y: number; left: number } | null = () => null;
 export const shootingStarAt = (x: number, y: number) => catchShoot(x, y);
@@ -187,7 +220,11 @@ const pairTints = (): [Tint, Tint] => {
 };
 const CAUGHT_TAIL: RGB3 = [255, 228, 198]; // caught, every tail warms to champagne with a touch of gold
 
-interface Cloud { sprite: HTMLCanvasElement; shadow: HTMLCanvasElement; x: number; y: number; w: number; h: number; speed: number; wonder?: HTMLElement }
+interface Cloud { sprite: HTMLCanvasElement; shadow: HTMLCanvasElement; x: number; y: number; w: number; h: number; speed: number; wonder?: HTMLElement;
+  /** only there when the weather asks for it: a thin wide veil, a soft heap, or a low wide bank */
+  extra?: 'veil' | 'heap' | 'bank';
+  /** how present it is (0…1): now, and where the weather is taking it (from → to) */
+  a: number; from: number; to: number }
 interface Star { x: number; y: number; r: number; tw: number; ph: number; base: number }
 interface Shoot {
   x: number; y: number; dx: number; dy: number; life: number; travel: number; melt: number;
@@ -202,6 +239,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   const lctx = layer.getContext('2d')!;
   let W = 0, H = 0, dpr = 1;
   let clouds: Cloud[] = [];
+  let weatherT = 1; // 0…1 through the change under way
   let stars: Star[] = [];
   const shoots: Shoot[] = [];
   let bow: HTMLCanvasElement | null = null; // the rainbow, drawn once per size
@@ -326,6 +364,33 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     return c;
   }
 
+  /** where the weather wants each cloud to be */
+  function aimClouds() {
+    const k = CLOUDS[weatherWant];
+    const usual = clouds.filter((c) => !c.extra);
+    let less = k.less * usual.length;
+    // the biggest go first, but never one that carries a sparkle
+    const go = usual.filter((c) => !c.wonder).sort((p, q) => q.w * q.h - p.w * p.h);
+    for (const c of usual) c.to = 1;
+    for (const c of go) {
+      const out = Math.min(1, Math.max(0, less));
+      c.to = 1 - out;
+      less -= out;
+    }
+    for (const c of clouds) if (c.extra) c.to = k[c.extra];
+  }
+  function stepClouds(dt: number) {
+    if (weatherNew) {
+      weatherNew = false;
+      for (const c of clouds) c.from = c.a;
+      aimClouds();
+      weatherT = 0;
+    }
+    if (weatherT >= 1) return;
+    weatherT = weatherMs > 0 ? Math.min(1, weatherT + dt / weatherMs) : 1;
+    for (const c of clouds) c.a = lerp(c.from, c.to, smooth(weatherT));
+  }
+
   function build() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth;
@@ -346,7 +411,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       const h = w * (wisp ? rand(0.16, 0.24) : rand(0.36, 0.5));
       const y = rand(0.06, 0.62) * H;
       const sprite = makeSprite(w, h, wisp);
-      clouds.push({ sprite, shadow: makeShadow(sprite), x: rand(-w, W), y, w, h, speed: rand(3.5, 9) * (0.6 + (y / H) * 0.8) * scale });
+      clouds.push({ sprite, shadow: makeShadow(sprite), x: rand(-w, W), y, w, h, speed: rand(3.5, 9) * (0.6 + (y / H) * 0.8) * scale, a: 1, from: 1, to: 1 });
     }
     // a few clouds carry a hidden sparkle
     cloudWonders.forEach((el, i) => {
@@ -354,6 +419,28 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       const c = clouds[Math.floor(((i + 0.5) * clouds.length) / cloudWonders.length)];
       if (c) c.wonder = el;
     });
+    // …and a few more wait unseen for a cloudy or a rainy hour, spread across the sky so they don't bunch up
+    // (each one takes the emptiest of a few places, so they fill the sky instead of piling up)
+    const more = Math.max(4, Math.round(n * 0.7));
+    const kinds = ['heap', 'bank', 'veil'] as const;
+    for (let i = 0; i < more; i++) {
+      const extra = kinds[i % 3];
+      const w = (extra === 'veil' ? rand(480, 760) : extra === 'bank' ? rand(560, 820) : rand(300, 500)) * scale;
+      const h = w * (extra === 'veil' ? rand(0.16, 0.22) : extra === 'bank' ? rand(0.2, 0.26) : rand(0.34, 0.44));
+      let x = 0, y = 0, best = -1;
+      for (let t = 0; t < 12; t++) {
+        const px = rand(-w * 0.4, W - w * 0.6);
+        const py = (extra === 'veil' ? rand(0.04, 0.4) : extra === 'bank' ? rand(0.46, 0.64) : rand(0.08, 0.56)) * H;
+        const room = Math.min(...clouds.map((c) => Math.hypot((c.x + c.w / 2 - px - w / 2) / (c.w + w), (c.y + c.h / 2 - py - h / 2) / (c.h + h))));
+        if (room > best) [x, y, best] = [px, py, room];
+      }
+      const sprite = makeSprite(w, h, extra !== 'heap');
+      clouds.push({ sprite, shadow: makeShadow(sprite), x, y, w, h, speed: rand(3.5, 9) * (0.6 + (y / H) * 0.8) * scale, extra, a: 0, from: 0, to: 0 });
+    }
+    // a new size keeps the weather it had
+    aimClouds();
+    for (const c of clouds) c.a = c.to;
+    weatherT = 1;
 
     const count = Math.round((W * H) / 5200);
     stars = [];
@@ -763,6 +850,10 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     sun(s);
 
     // clouds: white shapes on their own layer, tinted top → underside, then laid over the sky
+    stepClouds(dt);
+    // the weather belongs to the day: by the time the stars come out the clouds are the usual ones again
+    const day = smooth(Math.min(1, Math.max(0, (s.cA - 0.45) / 0.25)));
+    const there = (c: Cloud) => lerp(c.extra ? 0 : 1, c.a, day);
     if (s.cA > 0.01) {
       lctx.globalCompositeOperation = 'source-over';
       lctx.clearRect(0, 0, W, H);
@@ -771,8 +862,12 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
           c.x += c.speed * dt / 1000;
           if (c.x > W + 10) c.x = -c.w - rand(0, 120);
         }
+        const a = there(c);
+        if (a < 0.004) continue;
+        lctx.globalAlpha = a;
         lctx.drawImage(c.sprite, c.x, c.y, c.w, c.h);
       }
+      lctx.globalAlpha = 1;
       lctx.globalCompositeOperation = 'source-atop';
       const tint = lctx.createLinearGradient(0, 0, 0, H * 0.75);
       tint.addColorStop(0, css(s.cTop));
@@ -782,8 +877,12 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       // a thin blue-lavender shadow on the underside of each cloud (daylight), for a little depth
       // (each cloud's own shape, so overlapping clouds never show a box edge)
       if (s.shade > 0.01) {
-        lctx.globalAlpha = s.shade;
-        for (const c of clouds) lctx.drawImage(c.shadow, c.x, c.y, c.w, c.h);
+        for (const c of clouds) {
+          const a = there(c);
+          if (a < 0.004) continue;
+          lctx.globalAlpha = s.shade * a;
+          lctx.drawImage(c.shadow, c.x, c.y, c.w, c.h);
+        }
         lctx.globalAlpha = 1;
       }
       // pale warm gold where the clouds face the low sun (first light and golden hour)
@@ -845,7 +944,30 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     raf = requestAnimationFrame(loop);
   };
 
-  build();
+  // local preview only: ?seed=7 draws the very same clouds each time, to compare one weather with another
+  const seed = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('seed')) : 0;
+  if (import.meta.env.DEV && seed) {
+    const random = Math.random;
+    let k = seed * 7919;
+    Math.random = () => { // mulberry32
+      k = (k + 0x6d2b79f5) | 0;
+      let t = Math.imul(k ^ (k >>> 15), 1 | k);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    build();
+    Math.random = random;
+  } else build();
+  // local preview only: window.__frame(ms) draws one frame now, as if ms had passed (to measure without waiting)
+  if (import.meta.env.DEV) (window as unknown as { __frame: (ms: number) => void }).__frame = (ms) => frame(performance.now(), ms);
+  // local preview only: how much of the sky the clouds cover (0…1, the mean of their opacity), and each one's presence
+  if (import.meta.env.DEV) (window as unknown as { __clouds: unknown }).__clouds = (cover = true) => {
+    if (!cover) return { a: clouds.map((c) => c.a), x: clouds.map((c) => c.x) };
+    const d = lctx.getImageData(0, 0, layer.width, Math.round(layer.height * 0.75)).data;
+    let sum = 0, solid = 0;
+    for (let i = 3; i < d.length; i += 4) { sum += d[i]; if (d[i] > 204) solid++; }
+    return { cover: +(sum / (d.length / 4) / 255).toFixed(3), solid: +(solid / (d.length / 4)).toFixed(3), a: clouds.map((c) => +c.a.toFixed(2)), x: clouds.map((c) => Math.round(c.x)) };
+  };
   // local preview only (never in the built site): window.__shoot() sends a shooting star now
   if (import.meta.env.DEV) (window as unknown as { __shoot: () => void }).__shoot = () => { nextShoot = 0; };
   if (import.meta.env.DEV) (window as unknown as { __shootAt: unknown }).__shootAt = (x: number, y: number) => catchShoot(x, y, true);

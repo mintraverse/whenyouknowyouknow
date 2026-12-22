@@ -17,7 +17,7 @@ import { isSecretMinute, starAt } from './constellations';
 import { note as liveNote, type Note } from '../data/note';
 import { isNoteActive, mountNote, setReadId } from './note';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
-import { clock, cloudClear, constellations, mix, moonSky, mountSky, onSky, phaseCue, shootingStarAt, type RGB, type SkyState } from './sky';
+import { clock, cloudClear, constellations, mix, moonSky, mountSky, onSky, phaseCue, setCloudWeather, shootingStarAt, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
@@ -233,11 +233,20 @@ function pickHour() {
   wxCities = got?.cities ?? null;
   wxHour = got?.hour ?? 0;
 }
+/** the clouds follow this hour's weather in Chiang Mai (sky.ts); moving the sun doesn't change it. No forecast: the usual sky */
+let devSky = devQ?.get('sky') ?? null; // local preview: ?sky=original|clear|partly|cloudy|rain
+function skyWeather(ms?: number) {
+  const real = wxCities?.find((c) => c.code === 'CNX')?.sky ?? null;
+  setCloudWeather(import.meta.env.DEV && devSky ? (SKIES.includes(devSky as Sky) ? (devSky as Sky) : null) : real, ms);
+}
+if (import.meta.env.DEV && devSky) skyWeather(0);
+if (import.meta.env.DEV) (window as unknown as { __weather: unknown }).__weather = (k: string, ms = 0) => { devSky = k; skyWeather(ms); };
 /** on load, then at the top of every hour (the page may stay open): pick this hour's forecast. Each hour the
  *  file is read again (from this site, a quick check), so a page left open picks up the newer forecasts too */
 async function wxTick(first: boolean) {
   if (!wxMock && (!first || !forecast)) await loadForecast();
   pickHour();
+  skyWeather();
   if (!wxCities) closeWeather(true);
   else paintWx(); // if it's open, the new hour shows in place
   syncTimeTap();
@@ -1647,8 +1656,46 @@ if (import.meta.env.DEV && wxEl && devQ) {
       url.searchParams.set(i ? 'bkk' : 'cnx', c.sky);
       history.replaceState(null, '', url);
       paintWx(true);
+      skyWeather(2500);
     });
   });
+  document.body.append(panel);
+}
+
+// local preview: compare the clouds (?sky=…), at the review times, with a quick or the real (45 s) change
+if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off') {
+  document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky'));
+  const panel = document.createElement('div');
+  panel.className = 'dev-note dev-sky';
+  const add = (text: string, fn: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+    panel.append(b);
+    return b;
+  };
+  const keep = (k: string, v: string) => {
+    const url = new URL(location.href);
+    url.searchParams.set(k, v);
+    return url;
+  };
+  let slow = false;
+  const skies = ['original', ...SKIES].map((k) => ({
+    k,
+    b: add(k, () => {
+      devSky = k;
+      history.replaceState(null, '', keep('sky', k));
+      skyWeather(slow ? undefined : 2500);
+      mark();
+    }),
+  }));
+  const mark = () => skies.forEach(({ k, b }) => b.classList.toggle('is-on', k === devSky));
+  mark();
+  const speed = add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
+  ['08:00', '12:00', '15:00', '17:50', '21:30'].forEach((t) =>
+    add(t, () => { location.href = keep('at', t).toString(); }).classList.toggle('is-on', devQ.get('at') === t));
+  add('hide', () => panel.remove());
   document.body.append(panel);
 }
 

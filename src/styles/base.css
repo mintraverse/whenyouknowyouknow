@@ -2561,3 +2561,5 @@ a {
 }
 .dev-note button.is-on { background: rgb(242 198 182 / 0.35); }
 .dev-wx { top: 72%; flex-wrap: wrap; max-width: 46vw; }
+.dev-wx.is-away { display: none; }
+.dev-sky { top: auto; bottom: 8px; flex-wrap: wrap; max-width: 150px; }
