@@ -1224,7 +1224,7 @@ a {
 
 /* ───────── weather & temperature: a little discovery under the dial ─────────
    Not there by default (the sky stays as clean as before). While it's now, tap the time: the two cities fade in
-   in `↺ now`'s place, the hour and the credit under them. No box, no line, no shadow. */
+   in `↺ now`'s place, "hourly forecast ⓘ" under them; ⓘ brings in the credit. No box, no line, no shadow. */
 .dial__slot {
   position: relative;
   display: grid;
@@ -1267,7 +1267,7 @@ a {
   color: rgb(var(--dial-ink, var(--ink)) / calc(var(--dial-a, 0.9) * 0.84));
   /* no dark shadow anywhere in the weather (it would inherit the page's): just the light of its own icons */
   text-shadow: none;
-  pointer-events: none; /* a tap on the weather is a tap on the sky (it closes); only the credit's links are links */
+  pointer-events: none; /* a tap on the weather is a tap on the sky (it closes); only ⓘ and the credit's links can be tapped */
   opacity: 0;
   visibility: hidden;
   /* out: a slow melt (sun moved: quicker, .is-quick) */
@@ -1320,7 +1320,7 @@ a {
   stroke-width: 1.4;
   stroke-linecap: round;
 }
-/* the hour and the credit under the two cities, lined up on their right edge and growing to the left,
+/* "hourly forecast ⓘ" and the credit under the two cities, lined up on their right edge and growing to the left,
    so they never run off the right of a phone screen; the cities stay exactly where they were */
 .wx__more {
   position: absolute;
@@ -1332,7 +1332,55 @@ a {
   text-align: right;
 }
 .wx__more p { margin: 0; }
-.wx__credit { line-height: 1.45; }
+/* ⓘ: drawn in the words' own thin line; an invisible, finger-sized tap area over the whole "hourly forecast ⓘ" */
+.wx__when { position: relative; }
+.wx__info {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin: 0 0 0 0.15em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  vertical-align: -0.12em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wx__info::after {
+  content: '';
+  position: absolute;
+  inset: -7px -8px -24px -8px;
+}
+.wx.is-in .wx__info { pointer-events: auto; }
+.wx__info:focus-visible { outline: none; filter: drop-shadow(0 0 3px rgb(var(--accent) / 0.9)); }
+.wx__info svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  overflow: visible;
+}
+/* the credit: in and out at the weather's own speed (1.5 s, 1 s); above ⓘ's tap area, so its links stay links */
+.wx__credit {
+  position: relative;
+  line-height: 1.45;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 1s cubic-bezier(0.45, 0, 0.55, 1),
+    visibility 0s linear 1s;
+}
+.wx.is-info .wx__credit {
+  opacity: 1;
+  visibility: inherit;
+  transition:
+    opacity 1.5s cubic-bezier(0.45, 0, 0.55, 1),
+    visibility 0s linear 0s;
+}
 .wx__credit a {
   color: inherit;
   cursor: pointer;
@@ -1347,7 +1395,7 @@ a {
 .wx__credit a:focus-visible { text-decoration-color: currentColor; outline: none; }
 .wx:not(.is-in) .wx__credit a { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
-  .wx, .wx.is-in, .wx.is-quick { transition: none; }
+  .wx, .wx.is-in, .wx.is-quick, .wx__credit, .wx.is-info .wx__credit { transition: none; }
 }
 
 /* ───────── foot: smile + signature ───────── */

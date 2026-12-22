@@ -138,14 +138,14 @@ const stars = [0, 1, 2, 3];
           <button type="button" class="dial__time-tap" data-time-tap aria-label="the weather now, Chiang Mai and Bangkok" aria-controls="wx-now" aria-expanded="false" disabled></button>
         </div>
         <!-- one place, two tenants: `↺ now` once the sun has been moved, and (only when the time is tapped, at now)
-             the weather of two cities, with the hour it is for and where the data comes from -->
+             the weather of two cities; its ⓘ brings in where the data comes from -->
         <div class="dial__slot">
           <button type="button" class="dial__now" data-now hidden aria-label="back to now"><span aria-hidden="true">↺</span> now</button>
           <div class="wx" id="wx-now" data-wx hidden>
             <div class="wx__rows" data-wx-rows role="img"></div>
             <div class="wx__more">
-              <p class="wx__when" data-wx-when></p>
-              <p class="wx__credit">Based on data from <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway</a><br /><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></p>
+              <p class="wx__when">hourly forecast <button type="button" class="wx__info" data-wx-info aria-label="where the forecast comes from" aria-controls="wx-credit" aria-expanded="false"><svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.1" /><path d="M6 5.6v3" /><path d="M6 3.4v.01" /></svg></button></p>
+              <p class="wx__credit" id="wx-credit">Based on data from <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway</a><br /><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></p>
             </div>
           </div>
         </div>

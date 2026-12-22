@@ -43,10 +43,6 @@ export function citiesAt(f: Forecast, at: number): { cities: CityWeather[]; hour
   return cities.length === 2 ? { cities, hour } : null;
 }
 
-/** "01:00", the hour in Bangkok */
-export const bangkokHour = (hour: number) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(hour);
-
 let uid = 0;
 
 // a soft cloud, about 12 wide, its flat base on y = 12.6

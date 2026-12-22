@@ -16,7 +16,7 @@ if (devQ?.get('day') && /^\d{2}-\d{2}$/.test(devQ.get('day')!)) forceDay(devQ.ge
 import { isSecretMinute, starAt } from './constellations';
 import { note as liveNote, type Note } from '../data/note';
 import { isNoteActive, mountNote, setReadId } from './note';
-import { bangkokHour, citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
+import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
 import { clock, cloudClear, constellations, mix, moonSky, mountSky, onSky, phaseCue, shootingStarAt, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
@@ -122,8 +122,9 @@ let afterDialIn: (() => void) | null = null;
 
 // ───────── weather & temperature: a little discovery under the dial (Mintra, 2026-12-22) ─────────
 // The sky stays as clean as it always was. While the dial is at now, a tap on the time brings in the weather of
-// two cities, in `↺ now`'s place under the rail: CNX and BKK, the hour it is for, and the credit. It melts away on
-// a second tap of the time, a tap anywhere else (but the credit's links), Escape, moving the sun, or anything
+// two cities, in `↺ now`'s place under the rail: CNX and BKK, and "hourly forecast ⓘ"; ⓘ brings in the credit (and
+// lets it go again). It all melts away on
+// a second tap of the time, a tap anywhere else (but ⓘ and the credit's links), Escape, moving the sun, or anything
 // else being opened. Back at now it stays away until the time is tapped again; never next to a pretend time.
 // The data: MET Norway's hourly forecast for the middle of Chiang Mai and Bangkok, fetched by GitHub Actions
 // every 6 hours into the site's own weather.json (scripts/fetch-weather.mjs). The page picks this hour (Bangkok
@@ -131,7 +132,7 @@ let afterDialIn: (() => void) | null = null;
 // no permission, no third party, no tracking.
 const wxEl = $('[data-wx]');
 const wxRows = $('[data-wx-rows]');
-const wxWhenEl = $('[data-wx-when]');
+const wxInfo = $<HTMLButtonElement>('[data-wx-info]');
 const timeTap = $<HTMLButtonElement>('[data-time-tap]');
 const SKIES: Sky[] = ['clear', 'partly', 'cloudy', 'rain'];
 const HOUR = 3600000;
@@ -155,9 +156,8 @@ const wxNight = () => {
   const h = wxMock ? clock.hour() : ((wxHour / HOUR + 7) % 24);
   return h < 6 || h >= 18.25; // roughly sunrise and sunset in Thailand in December
 };
-const wxWhen = () => (wxMock ? `${String(Math.floor(clock.hour())).padStart(2, '0')}:00` : bangkokHour(wxHour));
 let wxKey = '';
-/** (re)draw the two cities and the hour when they change (the credit and its links are never redrawn) */
+/** (re)draw the two cities when they change (the credit and its links are never redrawn) */
 function paintWx(force = false) {
   if (!wxRows || !wxCities) return;
   const night = wxNight();
@@ -165,7 +165,6 @@ function paintWx(force = false) {
   if (!force && key === wxKey) return;
   wxKey = key;
   paintWeather(wxRows, wxCities, night);
-  if (wxWhenEl) wxWhenEl.textContent = `${wxMock ? 'mock preview' : 'hourly forecast'} · ${wxWhen()}`;
 }
 /** the time can be tapped only while it's now, the dial is in, and there is weather for this hour */
 function syncTimeTap() {
@@ -173,6 +172,11 @@ function syncTimeTap() {
   timeTap.disabled = !(wxCities && clock.isNow && dialIn);
 }
 let wxOpen = false;
+/** the credit, behind ⓘ: every time the weather opens, it starts hidden again */
+function showCredit(on: boolean) {
+  wxEl?.classList.toggle('is-info', on);
+  wxInfo?.setAttribute('aria-expanded', String(on));
+}
 let wxT = 0;
 function openWeather() {
   if (!wxEl || !wxCities || !clock.isNow || !dialIn || !dialWrapEl || wxOpen) return;
@@ -189,6 +193,7 @@ function openWeather() {
     wait = reduced() ? 0 : 900;
   }
   paintWx(true);
+  showCredit(false);
   wxEl.classList.remove('is-quick');
   wxEl.hidden = false;
   dialWrapEl.classList.add('has-wx');
@@ -205,6 +210,7 @@ function closeWeather(quick = false) {
   wxT = window.setTimeout(() => {
     if (wxOpen) return;
     wxEl.hidden = true;
+    showCredit(false); // only now: until here it melts away with the rest
     dialWrapEl.classList.remove('has-wx');
   }, quick ? 500 : 1100);
 }
@@ -235,10 +241,11 @@ async function wxTick(first: boolean) {
 if (wxEl && !wxOff) void wxTick(true);
 if (timeTap && wxEl) {
   timeTap.addEventListener('click', () => (wxOpen ? closeWeather() : openWeather()));
+  wxInfo?.addEventListener('click', () => { if (wxOpen) showCredit(!wxEl.classList.contains('is-info')); });
   document.addEventListener('click', (e) => {
     const t = e.target as Element;
     if (!wxOpen || !t.isConnected) return;
-    if (t.closest('[data-time-tap], .wx__credit a')) return;
+    if (t.closest('[data-time-tap], [data-wx-info], .wx__credit a')) return;
     closeWeather();
   });
   document.addEventListener('keydown', (e) => {
