@@ -440,6 +440,15 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       star.innerHTML = '<path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z"/>';
       ps[ps.length - 1].append('\u00a0', star);
     }
+    // Vega's piano line ends on one small champagne ✦: part of the line, it rises and fades with the words, nothing more
+    if (kind === 'wonder' && ps.length && lines[0] === PIANO) {
+      const star = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      star.setAttribute('class', 'piano-star');
+      star.setAttribute('viewBox', '0 0 20 20');
+      star.setAttribute('aria-hidden', 'true');
+      star.innerHTML = '<path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z"/>';
+      ps[ps.length - 1].append('\u00a0', star);
+    }
     // the Christmas greeting ends on a little tree drawn in thin mint lines, its champagne star breathing softly
     if (kind === 'greet' && ps.length && icon === 'tree') {
       const tree = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

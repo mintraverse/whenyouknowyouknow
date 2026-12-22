@@ -501,6 +501,16 @@ a {
   .wish-star { animation: none; opacity: 1; }
 }
 
+/* Vega at midnight: the piano line ends on one small ✦, soft champagne, ~60% of the letters; no animation of its own */
+.piano-star {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  vertical-align: 0.02em;
+  fill: #ffebc4;
+  filter: drop-shadow(0 0 3px rgb(255 235 196 / 0.45));
+}
+
 /* the Christmas greeting's own glow: Pale Peach (#F2C6B6, from the mintraverse CI) instead of the usual blue-grey.
    By day a slightly deeper peach gives the white letters their edge; soft, no offset */
 .whisper[data-kind='greet'] .line {
