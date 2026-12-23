@@ -2668,30 +2668,3 @@ a {
   .note__in,
   .note.is-in .note__in { filter: none; transform: none; }
 }
-
-/* local preview only: the switch for No Note / Unread / Read / Reset (never in the built site) */
-.dev-note {
-  position: fixed;
-  top: 64%;
-  left: 8px;
-  z-index: 50;
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 8px;
-  background: rgb(10 14 30 / 0.55);
-  font-family: var(--font-mono);
-  font-size: 10px;
-}
-.dev-note button {
-  padding: 3px 6px;
-  border: 1px solid rgb(255 255 255 / 0.25);
-  border-radius: 5px;
-  background: none;
-  color: #fff;
-  cursor: pointer;
-}
-.dev-note button.is-on { background: rgb(242 198 182 / 0.35); }
-.dev-wx { top: 72%; flex-wrap: wrap; max-width: 46vw; }
-.dev-wx.is-away { display: none; }
-.dev-sky { top: auto; bottom: 8px; flex-wrap: wrap; max-width: 150px; }

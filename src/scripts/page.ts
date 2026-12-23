@@ -9,6 +9,7 @@ import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNig
 //   ?night=12-24        tonight is the evening of 24 Dec (MM-DD)
 //   ?day=12-25          today is 25 Dec (the calendar date: the Christmas / New Year (01-01) greeting)
 //   &at=22:00           move the sun / moon to this time
+//   ?pal=golden         hold one of the six skies (original, peach, lavender, aqua, candy, golden); without it: today's
 //   &show=tree          start this constellation a few seconds in (tree, lyra, orion, …)
 const devQ = import.meta.env.DEV ? new URLSearchParams(location.search) : null;
 if (devQ?.get('night') && /^\d{2}-\d{2}$/.test(devQ.get('night')!)) forceEvening(devQ.get('night'));
@@ -16,8 +17,9 @@ if (devQ?.get('day') && /^\d{2}-\d{2}$/.test(devQ.get('day')!)) forceDay(devQ.ge
 import { isSecretMinute, starAt } from './constellations';
 import { note as liveNote, type Note } from '../data/note';
 import { isNoteActive, mountNote, setReadId } from './note';
+import { DAILY, paletteOf, thaiDay, type PaletteId } from './daily';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
-import { clock, cloudClear, constellations, mix, moonSky, mountSky, onSky, phaseCue, setCloudWeather, shootingStarAt, type RGB, type SkyState } from './sky';
+import { clock, cloudClear, constellations, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, setCloudWeather, shootingStarAt, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
@@ -29,6 +31,7 @@ const canvas = $<HTMLCanvasElement>('[data-sky]')!;
 const cloudWonders = $$<HTMLElement>('[data-wonder="cloud"]');
 const starWonders = $$<HTMLElement>('[data-wonder="star"]');
 
+if (import.meta.env.DEV && DAILY.includes(devQ?.get('pal') as PaletteId)) holdPalette(devQ!.get('pal') as PaletteId);
 mountSky(canvas, cloudWonders);
 
 // ───────── ink: dark text on a bright sky, light text after dusk ─────────
@@ -1806,40 +1809,73 @@ if (import.meta.env.DEV && wxEl && devQ) {
   document.body.append(panel);
 }
 
-// local preview: compare the clouds (?sky=…), at the review times, with a quick or the real (45 s) change
+// local preview: compare the six skies (?pal=…), the clouds (?sky=…) and the hours, on the same clouds (?seed=7).
+// Everything but the cloud lock changes in place. `hide` puts the panel away, the H key brings it back
+if (import.meta.env.DEV) void import('../styles/dev.css');
+if (import.meta.env.DEV && devQ) {
+  document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky') || devQ.has('pal'));
+}
 if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off') {
-  document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky'));
+  const NAMES: Record<PaletteId, string> = {
+    original: 'Original', peach: 'Peach Sorbet', lavender: 'Lavender Haze', aqua: 'Aqua Dream', candy: 'Cotton Candy', golden: 'Golden Hour',
+  };
   const panel = document.createElement('div');
   panel.className = 'dev-note dev-sky';
-  const add = (text: string, fn: () => void) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = text;
-    b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
-    panel.append(b);
-    return b;
+  const row = (name: string) => {
+    const r = document.createElement('div');
+    r.append(name);
+    panel.append(r);
+    return (text: string, fn: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+      r.append(b);
+      return b;
+    };
   };
-  const keep = (k: string, v: string) => {
+  const keep = (k: string, v: string | null) => {
     const url = new URL(location.href);
-    url.searchParams.set(k, v);
-    return url;
+    if (v === null) url.searchParams.delete(k); else url.searchParams.set(k, v);
+    history.replaceState(null, '', url);
   };
+  /** a row of choices, one of them on */
+  const choose = (name: string, all: [string, string][], now: () => string | null, set: (k: string) => void) => {
+    const add = row(name);
+    const btns = all.map(([k, text]) => ({ k, b: add(text, () => { set(k); mark(); }) }));
+    const mark = () => btns.forEach(({ k, b }) => b.classList.toggle('is-on', k === now()));
+    mark();
+    return { add, mark };
+  };
+  let pal = DAILY.includes(devQ.get('pal') as PaletteId) ? devQ.get('pal')! : 'daily';
+  const daily = () => `today: ${NAMES[paletteOf(thaiDay())]}`;
+  choose('sky', [['daily', daily()], ...DAILY.map((id): [string, string] => [id, NAMES[id]])], () => pal, (k) => {
+    pal = k;
+    holdPalette(k === 'daily' ? null : (k as PaletteId));
+    keep('pal', k === 'daily' ? null : k);
+  });
+  let at = devQ.get('at');
+  const hours = choose('time', ['06:00', '08:00', '12:00', '16:00', '17:50', '18:30', '21:30'].map((t): [string, string] => [t, t]), () => at, (k) => {
+    at = k;
+    const [hh, mm] = k.split(':').map(Number);
+    if (helloT.length) helloDone();
+    clock.pretendNow(hh * 60 + mm);
+    placeDial(clock.hour());
+    keep('at', k);
+  });
+  dial.addEventListener('input', () => { at = null; hours.mark(); });
   let slow = false;
-  const skies = ['original', ...SKIES].map((k) => ({
-    k,
-    b: add(k, () => {
-      devSky = k;
-      history.replaceState(null, '', keep('sky', k));
-      skyWeather(slow ? undefined : 2500);
-      mark();
-    }),
-  }));
-  const mark = () => skies.forEach(({ k, b }) => b.classList.toggle('is-on', k === devSky));
-  mark();
-  const speed = add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
-  ['08:00', '12:00', '15:00', '17:50', '21:30'].forEach((t) =>
-    add(t, () => { location.href = keep('at', t).toString(); }).classList.toggle('is-on', devQ.get('at') === t));
-  add('hide', () => panel.remove());
+  const wx = choose('clouds', ['original', ...SKIES].map((k): [string, string] => [k, k]), () => devSky, (k) => {
+    devSky = k;
+    skyWeather(slow ? undefined : 2500);
+    keep('sky', k);
+  });
+  const speed = wx.add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
+  const more = row('');
+  const locked = !!Number(devQ.get('seed'));
+  more(locked ? 'same clouds: on' : 'same clouds: off', () => { keep('seed', locked ? null : '7'); location.reload(); }).classList.toggle('is-on', locked);
+  more('hide (H)', () => { panel.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey) panel.hidden = !panel.hidden; });
   document.body.append(panel);
 }
 

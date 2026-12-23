@@ -6,8 +6,10 @@
  */
 
 import { createConstellations } from './constellations';
+import { paletteOf, thaiDay, type PaletteId } from './daily';
 import { forceEvening, isFullMoonNight, isMissionDay, isSpecialNight } from './nights';
 import { moonSky } from './moonlight';
+import { recolour } from './palettes';
 import { drawDeep, makeDeepSky, quietDepth, type DeepSky } from './deep';
 
 // ───────── palette by hour ─────────
@@ -51,7 +53,7 @@ const KEYS: Key[] = [
   { h: 22,   top: '#070C1D', mid: '#0F1834', hor: '#1C2848', cTop: '#252F50', cBot: '#232C4A', cA: 0.12, stars: 1,    ink: 1 },
 ];
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 const hex = (s: string): RGB => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 const PAL = KEYS.map((k) => {
   const rMid = hex(k.mid), rHor = hex(k.hor);
@@ -85,20 +87,62 @@ function seamOf(k: Pal, pos: number, col: RGB | null): RGB {
   return col ? mix(plain, col, k.sA) : plain;
 }
 
+// the five bands of the sky itself, key by key. The day's palette (daily.ts, palettes.ts) leans them towards other hues
+// before they are blended from hour to hour; everything else in KEYS stays as it is
+export type Band = 'top' | 'mid' | 's1' | 's2' | 'hor';
+export type Recolour = (hour: number, band: Band, c: RGB) => RGB;
+type Bands = Record<Band, RGB>;
+const eachBand = (f: (b: Band) => RGB): Bands => ({ top: f('top'), mid: f('mid'), s1: f('s1'), s2: f('s2'), hor: f('hor') });
+const ORIGINAL = PAL.map((k): Bands => ({
+  top: k.rTop, mid: k.rMid, s1: seamOf(k, SEAM1, k.rS1), s2: seamOf(k, SEAM2, k.rS2), hor: k.rHor,
+}));
+const bandsFor = (id: PaletteId) => {
+  const f = recolour(id);
+  return f ? ORIGINAL.map((o, i) => eachBand((b) => f(PAL[i].h, b, o[b]))) : ORIGINAL;
+};
+let skyBands = ORIGINAL;
+
+// Midnight in Thailand brings the next day's palette. The night looks the same in all of them, so nothing shows there;
+// where it's day at that moment (abroad), the old colours melt into the new ones, far too slowly to notice. A page that
+// comes back from the background is already right in its first frame.
+const PALETTE_MELT = 90000; // ms
+let skyDay = NaN;
+let bandsFrom = ORIGINAL, bandsTo = ORIGINAL;
+let melt = 1; // 0 → 1
+let held: PaletteId | null = null; // local preview only
+function followDay(dt: number, away: boolean) {
+  const day = thaiDay();
+  if (day !== skyDay) {
+    const first = Number.isNaN(skyDay);
+    skyDay = day;
+    bandsFrom = skyBands;
+    bandsTo = bandsFor(import.meta.env.DEV && held ? held : paletteOf(day));
+    melt = first ? 1 : 0;
+  } else if (melt === 1) return;
+  melt = away ? 1 : Math.min(1, melt + dt / PALETTE_MELT);
+  const t = smooth(melt);
+  skyBands = melt === 1 ? bandsTo : bandsTo.map((to, i) => eachBand((b) => mix(bandsFrom[i][b], to[b], t)));
+}
+/** local preview only: hold one palette (null = the day's own again) */
+export function holdPalette(id: PaletteId | null) {
+  held = id;
+  skyDay = NaN; // look again, at once
+}
+
 export function skyAt(hour: number): SkyState {
   const h = ((hour % 24) + 24) % 24;
   let i = PAL.length - 1;
   for (let k = 0; k < PAL.length; k++) if (PAL[k].h <= h) i = k;
   const a = PAL[i];
   const b = PAL[(i + 1) % PAL.length];
+  const A = skyBands[i], B = skyBands[(i + 1) % PAL.length];
   const span = (b.h <= a.h ? b.h + 24 : b.h) - a.h;
   const t = smooth(Math.min(1, Math.max(0, (h - a.h) / span)));
   return {
     hour: h,
-    top: mix(a.rTop, b.rTop, t), mid: mix(a.rMid, b.rMid, t), hor: mix(a.rHor, b.rHor, t),
+    top: mix(A.top, B.top, t), mid: mix(A.mid, B.mid, t), hor: mix(A.hor, B.hor, t),
     cTop: mix(a.rCT, b.rCT, t), cBot: mix(a.rCB, b.rCB, t), cA: lerp(a.cA, b.cA, t),
-    s1: mix(seamOf(a, SEAM1, a.rS1), seamOf(b, SEAM1, b.rS1), t),
-    s2: mix(seamOf(a, SEAM2, a.rS2), seamOf(b, SEAM2, b.rS2), t),
+    s1: mix(A.s1, B.s1, t), s2: mix(A.s2, B.s2, t),
     rim: lerp(a.rim, b.rim, t), shade: lerp(a.shade, b.shade, t),
     stars: lerp(a.stars, b.stars, t),
     ink: lerp(a.ink, b.ink, t),
@@ -636,7 +680,10 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     ctx.fillRect(0, 0, W, H);
   }
 
+  let lastFrame = 0;
   function frame(now: number, dt: number) {
+    followDay(dt, now - lastFrame > 3000); // no frames for a while: the page was in the background
+    lastFrame = now;
     const s = skyAt(clock.hour());
     const still = reduced();
 
