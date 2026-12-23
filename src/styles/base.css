@@ -395,8 +395,9 @@ a {
     opacity 2.2s cubic-bezier(0.45, 0, 0.55, 1),
     transform 2.2s cubic-bezier(0.45, 0, 0.55, 1),
     filter 2.2s cubic-bezier(0.45, 0, 0.55, 1);
-  /* the glow follows the words ~300 ms later, swells a little, then settles */
-  animation: halo-follow 2.4s ease-out 300ms both;
+  /* no animated text-shadow here: Safari let the old one (halo-follow) win over the !important halos below, so
+     the words came in with a dark shadow and the white halo popped on at the end. The halo now simply fades in
+     with its words (2026-12-23) */
 }
 
 .line {
@@ -404,18 +405,6 @@ a {
   /* the settled halo stays on while the line fades out, so it melts away with the words
      instead of snapping off the moment the fade starts */
   text-shadow: 0 var(--glow-y, 0px) 10px rgb(var(--glow) / calc(var(--glow-a) * var(--halo-k)));
-}
-
-@keyframes halo-follow {
-  0% {
-    text-shadow: 0 var(--glow-y, 0px) 0 rgb(var(--glow) / 0);
-  }
-  45% {
-    text-shadow: 0 var(--glow-y, 0px) 16px rgb(var(--glow) / calc(var(--glow-a) * var(--halo-k) * 1.5));
-  }
-  100% {
-    text-shadow: 0 var(--glow-y, 0px) 10px rgb(var(--glow) / calc(var(--glow-a) * var(--halo-k)));
-  }
 }
 
 .line--phase {
