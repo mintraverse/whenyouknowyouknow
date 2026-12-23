@@ -511,6 +511,21 @@ a {
   filter: drop-shadow(0 0 3px rgb(255 235 196 / 0.45));
 }
 
+/* the name's secret ends on a little cloud: soft white, about as tall as the letters; no animation of its own */
+.name-cloud {
+  display: inline-block;
+  width: 1.12em;
+  height: 0.72em;
+  margin-left: 0.08em;
+  vertical-align: -0.04em;
+  fill: rgb(255 253 248 / 0.94);
+  filter: drop-shadow(0 0 3px rgb(255 253 248 / 0.4));
+}
+[data-v='b'][data-b-lit] .name-cloud {
+  /* by day a soft white halo, no dark edge (Mintra, 2026-12-23) */
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.6)) drop-shadow(0 0 9px rgb(255 255 255 / 0.55));
+}
+
 /* the Christmas greeting's own glow: Pale Peach (#F2C6B6, from the mintraverse CI) instead of the usual blue-grey.
    By day a slightly deeper peach gives the white letters their edge; soft, no offset */
 .whisper[data-kind='greet'] .line {
@@ -1876,8 +1891,13 @@ a {
   /* a little star alive in the daytime: a soft lavender-grey edge on the line (the warm-ivory halo behind is unchanged) */
   filter: drop-shadow(0 0 0.8px rgb(120 133 165 / 0.4)); /* #7885A5 */
 }
-[data-v='b'][data-b-lit] .line {
-  text-shadow: var(--b-shadow) !important;
+/* the words in the middle of the sky glow softly white by day, no dark edge (Mintra, 2026-12-23).
+   Special days keep their own peach glow (.whisper[data-kind='greet']) */
+[data-v='b'][data-b-lit] .line,
+[data-v='b'][data-b-lit] .nudge {
+  text-shadow:
+    0 0 4px rgb(255 255 255 / 0.45),
+    0 0 14px rgb(255 255 255 / 0.5) !important;
 }
 /* B by day: "mission accomplished :)" a little stronger (0.85 → 0.95) */
 [data-v='b'] .foot[data-b-lit] .smile__done span:last-child {

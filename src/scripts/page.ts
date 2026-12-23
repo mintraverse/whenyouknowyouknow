@@ -470,6 +470,15 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       star.innerHTML = '<path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z"/>';
       ps[ps.length - 1].append('\u00a0', star);
     }
+    // the name's secret ends on a little cloud: part of the line, it rises and fades with the words
+    if (kind === 'name' && ps.length) {
+      const cloud = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      cloud.setAttribute('class', 'name-cloud');
+      cloud.setAttribute('viewBox', '0 0 28 18');
+      cloud.setAttribute('aria-hidden', 'true');
+      cloud.innerHTML = '<path d="M6.4 16.5a4.9 4.9 0 0 1-.6-9.76A7.4 7.4 0 0 1 19.9 5.6a5.5 5.5 0 0 1 1.9 10.9Z"/>';
+      ps[ps.length - 1].append('\u00a0', cloud);
+    }
     // the Christmas greeting ends on a little tree drawn in thin mint lines, its champagne star breathing softly
     if (kind === 'greet' && ps.length && icon === 'tree') {
       const tree = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

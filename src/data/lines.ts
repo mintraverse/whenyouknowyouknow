@@ -115,8 +115,8 @@ export const cloudOnly = 'even the clouds make a little room for your smile.';
 /** said every time someone manages to tap a shooting star while it's still crossing */
 export const wish = ['make a wish.', "this one's yours."];
 
-/** behind the name "whenyouknowyouknow" in the tag: tap it, any time. Shown line by line in the middle */
-export const nameSecret = ['i hope the kindness you give', 'finds its way back to you.'];
+/** behind the name "whenyouknowyouknow" in the tag: tap it, any time. Shown in the middle; a little cloud is drawn after it (page.ts) */
+export const nameSecret = ['where is your cloud?'];
 
 /**
  * Asked once per visit, after the first lines have gone and the sky has been quiet a moment,
