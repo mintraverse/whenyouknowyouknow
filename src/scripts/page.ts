@@ -2,8 +2,8 @@
  * Everything around the sky: phase lines, ink colour, the time slider,
  * hidden wonders, Smile Bloom.
  */
-import { christmas, cloudOnly, missionDay, moonLines, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
-import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isMissionDay, isNewYearDay } from './nights';
+import { christmas, cloudOnly, giftDay, missionDay, moonLines, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
+import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isGiftDay, isMissionDay, isNewYearDay } from './nights';
 
 // ───────── local preview only (never in the built site): pretend it's another night ─────────
 //   ?night=12-24        tonight is the evening of 24 Dec (MM-DD)
@@ -379,7 +379,7 @@ smileBtn?.addEventListener('click', smiled);
 $('[data-smile-ask]')?.addEventListener('click', smiled);
 listen?.addEventListener('animationend', () => smileBtn?.classList.remove('is-listening'));
 
-// the Christmas greeting: 2.2 s to fade in, ~5 s to read, then a 2 s fade out before the day's own words
+// the Christmas greeting: 2.2 s to fade in, ~5 s to read, then a 2 s fade out, and the dial comes in
 const GREET_HOLD = 60 + 2200 + 5000;
 // Christmas Day opens on the tree itself: it draws (0.3–2.7 s), its star winks (2.8 s), then it slides into place
 // after the words (4.2–6.2 s); the words come in once it's ~80% there (5.32 s, 2.2 s fade, clear at 7.52 s; a second
@@ -448,11 +448,13 @@ function xmasStars(tree: SVGSVGElement) {
 
 /** lines appear one by one, stay ~9 s, then the sky is quiet again */
 let phaseOn = false; // a phase line is up (or on its way): the night's first shooting star waits for it to fade
-function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'greet', icon: 'tree' | 'fireworks' | 'stars' = 'tree', intro = false) {
+function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'greet', icon: 'tree' | 'fireworks' | 'stars' | 'none' = 'tree', intro = false) {
+  // the day's own words (on a special day its greeting stands in for them): the night's first shooting star waits for these
+  const first = kind === 'phase' || kind === 'greet';
   // a little note is being read: the day's own words still come (a little dimmer, CSS); anything tapped closes it
   if (littleNote?.isOpen() && kind !== 'phase' && kind !== 'greet') littleNote.close(true);
   clearWhisper();
-  if (kind === 'phase') { phaseOn = true; phaseCue('in'); }
+  if (first) { phaseOn = true; phaseCue('in'); }
   else if (phaseOn) { phaseOn = false; phaseCue('cancel'); } // cut short: the sky goes back to its own timing
   endNudge(false); // never two voices at once
   if (!dialIn) clearTimeout(dialT); // about to come in for the first time: after these words instead
@@ -463,7 +465,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
   whisperT.push(window.setTimeout(() => {
     whisper.replaceChildren(...lines.map((text) => {
       const p = document.createElement('p');
-      p.className = `line line--${kind === 'wish' || kind === 'greet' ? 'wonder' : kind}`;
+      p.className = `line line--${kind === 'wish' || kind === 'greet' ? 'wonder' : kind}${kind === 'greet' && icon === 'none' ? ' line--gift' : ''}`;
       if (/^[\x00-\x7f]*$/.test(text)) p.lang = 'en'; // English wonder lines get an English voice
       // Thai can break inside a word; only let lines break at the spaces between phrases
       // (a `|` in lines.ts is an invisible place to wrap)
@@ -582,20 +584,41 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       : 7100;
     whisperT.push(window.setTimeout(() => {
       ps.forEach((p) => p.classList.remove('is-in'));
-      if (kind === 'phase') {
+      if (first) {
         phaseOn = false;
         phaseCue('out');
       }
       // ~70% into the words' 2 s fade
       dialComesBack(1400);
       // NUDGE PAUSED: was `if (kind === 'phase' && nudged) revealDial(1400)` (only when they had already smiled)
-      if (!helloT.length) revealDial(1400); // the first time (after a greeting, the day's words come first)
+      if (greetSaid) helloT = []; // a special day's greeting was the last of the hello
+      if (!helloT.length) revealDial(1400); // the first time
     }, hold));
     scheduleNudge(hold + 2000); // once these lines have melted away (2 s), and the sky has been quiet
   }, swap));
 }
 
+/** special days (all day, every visit) have one greeting instead of the day's words (Mintra, 2026-12-24) */
+const greeting = () =>
+  isChristmasDay() ? { lines: [christmas], icon: 'tree' as const }
+  : isNewYearDay() ? { lines: newYear, icon: 'fireworks' as const }
+  : isMissionDay() ? { lines: missionDay, icon: 'stars' as const }
+  : isGiftDay() ? { lines: [giftDay], icon: 'none' as const }
+  : null;
+let giftSeen = false; // the gift has been there (opened, or skipped by moving the sun): only its words are left
+let greetSaid = false; // once a visit; after it, moving the sun brings no other words that day
+
 function maybeSayPhase(h: number, force = false) {
+  const greet = greeting();
+  if (greet) {
+    if (greetSaid) return;
+    // the sky was left open and midnight has just turned to a special day: its own opening (drawing, then words),
+    // once nothing else is being read. (This is asked again every half second)
+    if (littleNote?.isOpen()) return;
+    if ([...whisper.querySelectorAll('.line')].some((l) => Number(getComputedStyle(l).opacity) > 0.02)) return;
+    openGreeting(greet);
+    return;
+  }
   const p = phaseAt(h);
   if (!force && p.id === shownPhase) return;
   shownPhase = p.id;
@@ -612,9 +635,94 @@ const helloDone = () => {
   // the hello was skipped (the dial moved): if no words come up after all, the sky keeps its own timing
   window.setTimeout(() => { if (!phaseOn) phaseCue('cancel'); }, 900);
 };
+const helloAt = (ms: number, fn: () => void) => { helloT.push(window.setTimeout(fn, ms)); };
+/** the hello's place in the sky as it was before anything happened there (at midnight the smile has come and gone) */
+function freshHello() {
+  if (!hello) return;
+  hello.classList.add('is-fresh'); // no transitions: the old face doesn't show again on its way out
+  hello.classList.remove('is-eyes', 'is-smiling', 'is-winking', 'is-counting', 'is-out');
+  hello.setAttribute('aria-hidden', 'true');
+  hello.querySelectorAll<HTMLElement>('[data-hello-sparks], [data-hello-count]').forEach((el) => { el.hidden = true; });
+  void hello.offsetWidth;
+  hello.classList.remove('is-fresh');
+}
+/** a special day's opening: its drawing first, then its words */
+function openGreeting(greet: NonNullable<ReturnType<typeof greeting>>) {
+  if (greet.icon === 'none' && !giftSeen && hello && !reduced()) {
+    if (!dialIn) clearTimeout(dialT); // the dial waits for the words
+    dialStepsBack();
+    freshHello();
+    giftHello(hello, helloAt); // says the words itself, at the end (firstWords)
+    return;
+  }
+  greetSaid = true;
+  const drawn = greet.icon !== 'none' && !reduced();
+  if (drawn) freshHello();
+  say(greet.lines, 'greet', greet.icon, drawn);
+}
+// the smile bloom's own sparkle and heart (also what comes out of the gift)
+const SPARK = 'M12 1.5c.5 4.6 1.9 6.9 4.6 8.4 1.2.6 2.6 1 4.4 1.1-4.6.5-6.9 1.9-8.4 4.6-.6 1.2-1 2.6-1.1 4.4-.5-4.6-1.9-6.9-4.6-8.4C5.7 11 4.3 10.6 2.5 10.5c4.6-.5 6.9-1.9 8.4-4.6.6-1.2 1-2.6 1.1-4.4z';
+const HEART = 'M12 20.3s-7.6-4.6-9-9.4C2 7.4 4.3 4.6 7.3 4.6c2 0 3.6 1.1 4.7 2.8 1.1-1.7 2.7-2.8 4.7-2.8 3 0 5.3 2.8 4.3 6.3-1.4 4.8-9 9.4-9 9.4z';
+/** one loose end of the undone bow, waving in the breeze (the path itself moves: SMIL, since Safari has no CSS `d`) */
+const giftTail = (a: string, b: string, c: string, s: number) =>
+  `<path class="gift__line gift__ribbon gift__tail" pathLength="1" d="${a}">` +
+  `<animate attributeName="d" dur="${s}s" repeatCount="indefinite" calcMode="spline" keyTimes="0;.33;.67;1" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1" values="${a};${b};${c};${a}"/></path>`;
+/** the gift day's hello: a little box draws itself, takes one soft breath of light, then its bow comes undone and the
+ *  loose ends wave, the lid lifts, and little hearts and sparkles drift out.
+ *  Then one short greeting (firstWords). */
+function giftHello(el: HTMLElement, at: (ms: number, fn: () => void) => void) {
+  giftSeen = true;
+  const gift = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  gift.setAttribute('class', 'gift');
+  gift.setAttribute('viewBox', '-20 -24 104 128');
+  // little hearts and sparkles, like the smile's bloom but a touch bigger: they slip out through the gap on the right,
+  // one after another, drift up and melt away. [heart?, size, dx, dy, delay s, colour]
+  const P = '#FFD0C2'; // soft peach, never a hot pink
+  const [gold, aqua, lav] = ['#F0CF7E', '#85E0D4', '#C9BDEB'];
+  const puffs = ([
+    [1, 10.5, 20, -34, 0, P], [0, 8, 30, -20, 0.15, gold], [0, 6, 12, -26, 0.4, aqua], [1, 8, 31, -36, 0.55, lav],
+    [1, 11, 14, -48, 0.85, P], [0, 8.5, 27, -47, 1.05, aqua], [0, 6, 33, -26, 1.25, lav], [1, 8.5, 22, -28, 1.45, gold],
+    [1, 10, 29, -43, 1.75, P], [0, 7, 15, -38, 1.95, gold], [1, 8, 17, -54, 2.2, aqua], [0, 8, 32, -33, 2.4, lav],
+    [1, 10.5, 23, -45, 2.65, P], [0, 6.5, 28, -56, 2.85, gold],
+  ] as [number, number, number, number, number, string][]).map(([heart, size, dx, dy, delay, c], i) =>
+    `<g class="gift__puff" style="--dx:${dx}px;--dy:${dy}px;--spin:${(i % 2 ? 1 : -1) * (heart ? 14 : 40)}deg;animation-delay:${(delay * 0.75).toFixed(2)}s">` +
+    `<path fill="${c}" transform="scale(${(size / 24).toFixed(3)}) translate(-12 -12)" d="${heart ? HEART : SPARK}"/></g>`).join('');
+  gift.innerHTML =
+    '<rect class="gift__whole" x="-20" y="-24" width="104" height="128"/>' + // unseen (CSS): keeps the glow whole in Safari
+    `<g class="gift__puffs">${puffs}</g>` +
+    '<g class="gift__box">' +
+      '<path class="gift__line" pathLength="1" d="M16 47V68.5a2.5 2.5 0 0 0 2.5 2.5H45.5a2.5 2.5 0 0 0 2.5-2.5V47"/>' +
+      '<path class="gift__line gift__ribbon" pathLength="1" d="M32 48V71"/>' +
+    '</g>' +
+    '<g class="gift__lid">' +
+      '<path class="gift__line" pathLength="1" d="M14.5 38.5H49.5a1.5 1.5 0 0 1 1.5 1.5V45a1.5 1.5 0 0 1-1.5 1.5H14.5A1.5 1.5 0 0 1 13 45V40a1.5 1.5 0 0 1 1.5-1.5Z"/>' +
+      '<path class="gift__line gift__ribbon" pathLength="1" d="M32 38.5V46.5"/>' +
+      '<path class="gift__line gift__ribbon gift__bow" pathLength="1" d="M32 38.2C28.5 31.5 22.5 28.5 20.8 31.6C19.3 34.6 25 38 32 38.2"/>' +
+      '<path class="gift__line gift__ribbon gift__bow" pathLength="1" d="M32 38.2C35.5 31.5 41.5 28.5 43.2 31.6C44.7 34.6 39 38 32 38.2"/>' +
+      giftTail('M32 38.2C27 31 22 40 16 34S6 30 0 35', 'M32 38.2C27 36 22 31 16 36S6 39 0 32', 'M32 38.2C28 29 21 36 16 31S5 34 1 38', 3.4) +
+      giftTail('M32 38.2C28 33 25 27 19 29S11 22 6 24', 'M32 38.2C27 34 26 31 19 26S10 27 5 21', 'M32 38.2C29 32 24 30 19 30S12 24 5 27', 2.9) +
+    '</g>';
+  el.classList.add('has-gift');
+  // the same lines once more, only for the breath: their glow comes up and goes (opacity only, so it stays smooth in Safari)
+  const glow = gift.cloneNode(true) as SVGSVGElement;
+  glow.classList.add('gift--glow');
+  glow.querySelectorAll('.gift__puffs, .gift__tail, .gift__whole').forEach((n) => n.remove());
+  el.append(gift, glow);
+  at(600, () => el.classList.add('is-drawn')); // the box, then its ribbon, then the bow (2.8 s in all)
+  at(3400, () => el.classList.add('is-breathing')); // all drawn: one breath of light (2 s) before anything opens
+  at(5300, () => el.classList.add('is-untied')); // the bow comes undone (0.9 s); its loose ends stay, waving
+  at(6600, () => el.classList.add('is-open')); // the lid lifts a little; the hearts and sparkles drift out (~4.5 s)
+  at(10200, () => el.classList.add('is-out')); // everything melts into the sky (2 s)
+  at(11800, () => {
+    helloT = [];
+    firstWords();
+  });
+}
 if (hello && !reduced() && !isChristmasDay() && !isNewYearDay() && !isMissionDay()) { // 25 Dec / 1 Jan / 15 Dec: the tree / the fireworks / two shooting stars say hello instead (firstWords)
+  const at = helloAt;
+  if (isGiftDay()) giftHello(hello, at);
+  else {
   // eyes first, then the smile draws in from left to right, a short hold, then it all fades out together
-  const at = (ms: number, fn: () => void) => helloT.push(window.setTimeout(fn, ms));
   at(600, () => hello.classList.add('is-eyes')); // eyes fade in, soft (1.9 s)
   // 21–24 Dec: a few little sparkles come with the eyes, and the countdown once the smile is fully drawn;
   // both fade out with the face (.is-out)
@@ -637,27 +745,18 @@ if (hello && !reduced() && !isChristmasDay() && !isNewYearDay() && !isMissionDay
     helloT = [];
     firstWords();
   });
+  }
 } else {
-  window.setTimeout(firstWords, (isChristmasDay() || isNewYearDay() || isMissionDay()) && !reduced() ? 500 : 1400);
+  // kept in helloT, so the clock's tick waits for it too
+  helloT.push(window.setTimeout(firstWords, (isChristmasDay() || isNewYearDay() || isMissionDay()) && !reduced() ? 500 : 1400));
 }
 
-/** the first words of every visit: on 25 December, 1 January and 15 December (all day, every visit) a greeting comes first */
+/** the first words of every visit. On a special day the greeting is all the day says (the dial comes in as it fades) */
 function firstWords() {
-  const greet = isChristmasDay() ? { lines: [christmas], icon: 'tree' as const }
-    : isNewYearDay() ? { lines: newYear, icon: 'fireworks' as const }
-    : isMissionDay() ? { lines: missionDay, icon: 'stars' as const }
-    : null;
-  if (!greet) {
-    maybeSayPhase(clock.hour(), true);
-    return;
-  }
-  const intro = !reduced();
-  say(greet.lines, 'greet', greet.icon, intro);
-  // once it has faded away (2 s), the day's own words; moving the sun meanwhile cancels this (helloDone)
-  helloT.push(window.setTimeout(() => {
-    helloT = [];
-    maybeSayPhase(clock.hour(), true);
-  }, (intro ? introHold(greet.lines.length) + (greet.icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (greet.lines.length - 1) * 1400) + 2000));
+  helloT = [];
+  const greet = greeting();
+  if (greet) openGreeting(greet);
+  else maybeSayPhase(clock.hour(), true);
 }
 
 // ───────── hidden wonders ─────────
@@ -1479,8 +1578,6 @@ onSky((s) => {
 });
 
 // ───────── Smile Bloom (from mintraverse_ · little wonders) ─────────
-const SPARK = 'M12 1.5c.5 4.6 1.9 6.9 4.6 8.4 1.2.6 2.6 1 4.4 1.1-4.6.5-6.9 1.9-8.4 4.6-.6 1.2-1 2.6-1.1 4.4-.5-4.6-1.9-6.9-4.6-8.4C5.7 11 4.3 10.6 2.5 10.5c4.6-.5 6.9-1.9 8.4-4.6.6-1.2 1-2.6 1.1-4.4z';
-const HEART = 'M12 20.3s-7.6-4.6-9-9.4C2 7.4 4.3 4.6 7.3 4.6c2 0 3.6 1.1 4.7 2.8 1.1-1.7 2.7-2.8 4.7-2.8 3 0 5.3 2.8 4.3 6.3-1.4 4.8-9 9.4-9 9.4z';
 // the same set as Little Wonders on mintraverse: soft gold, aqua splash, cosmic lavender, with a few little hearts
 const BLOOM = ['#F0CF7E', '#85E0D4', '#B4A7D6'];
 

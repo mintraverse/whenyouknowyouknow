@@ -42,6 +42,8 @@ export const daysToChristmas = (): number | null => {
 };
 /** 15 Dec (calendar date): the two shooting stars greeting, and shooting star pairs always mint + lavender */
 export const isMissionDay = () => (forcedDay ?? today()) === '12-15';
+/** one quiet day in the year: a little gift opens instead of the hello smile (calendar date) */
+export const isGiftDay = () => (forcedDay ?? today()) === '05-31';
 
 // ───────── full moon nights (the evening nearest each full moon, Thai time) ─────────
 // worked out with Meeus' algorithm and checked against Starwalk / USNO (2026-12-16): within a minute

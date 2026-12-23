@@ -143,6 +143,8 @@ a {
   opacity: 0;
 }
 
+.hello.is-fresh, .hello.is-fresh * { transition: none !important; animation: none !important; }
+
 .hello svg {
   width: 100%;
   height: 100%;
@@ -209,6 +211,87 @@ a {
 .hello.is-smiling .hello__mouth {
   stroke-dashoffset: 0;
   opacity: 1;
+}
+
+/* the gift day (page.ts giftHello): a small box in thin white lines with a soft peach ribbon, in the smile's place */
+.hello.has-gift {
+  /* the box itself is ~76–92 px; the rest is room for the ribbon, the hearts and their glow (Safari cuts a glow at the edge) */
+  width: clamp(124px, 14.6vw, 150px);
+  aspect-ratio: 104 / 128;
+  filter: none;
+}
+.hello.has-gift > svg:not(.gift) { display: none; }
+.hello .gift {
+  position: absolute; /* both copies exactly on top of each other */
+  inset: 0;
+  overflow: visible;
+  stroke-width: 1.75; /* on screen the same line as the hello smile (~2 px on a phone) */
+  stroke-linejoin: round;
+  color: rgb(255 253 248 / 0.95);
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.2)) drop-shadow(0 0 8px rgb(255 255 255 / 0.18)); /* at rest: barely there */
+}
+/* Safari repaints only the parts that move, without the glow around them, which left faint square edges. This unseen
+   sheet is always moving a hair, so the whole drawing is repainted together */
+.gift__whole {
+  fill: transparent;
+  stroke: none;
+  animation: gift-whole 1s linear infinite alternate;
+}
+@keyframes gift-whole {
+  from { transform: translate(-0.5px, -0.5px); }
+  to { transform: translate(0.5px, 0.5px); }
+}
+.gift__line {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 1.6s cubic-bezier(0.45, 0, 0.55, 1),
+    opacity 300ms linear;
+}
+.gift__ribbon { stroke: #ffd8c4; transition-delay: 1.1s; transition-duration: 0.9s, 300ms; }
+.gift__bow { transition-delay: 1.8s; transition-duration: 1s, 300ms; }
+.hello.is-drawn .gift__line { stroke-dashoffset: 0; opacity: 1; }
+.hello.is-untied .gift__bow {
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.45, 0, 0.55, 1), opacity 0.5s linear 0.4s;
+}
+.gift__lid {
+  transform-origin: 13px 46px;
+  transition: transform 1.5s cubic-bezier(0.35, 0, 0.25, 1);
+}
+.hello.is-open .gift__lid { transform: translate(-3px, -3px) rotate(-20deg); }
+/* the loose ends: unseen until the bow comes undone, then they draw out from the knot */
+.hello.is-drawn .gift__tail { stroke-dashoffset: 1; opacity: 0; }
+.hello.is-untied .gift__tail {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition: stroke-dashoffset 1.2s cubic-bezier(0.3, 0, 0.4, 1) 0.35s, opacity 300ms linear 0.35s;
+}
+/* one breath before it opens: the lines themselves glow a little more, then let go; the box rises with it a touch */
+.hello .gift--glow {
+  opacity: 0;
+  filter: drop-shadow(0 0 3px rgb(255 241 214 / 0.9)) drop-shadow(0 0 9px rgb(255 226 180 / 0.5)); /* the name's own hover glow */
+}
+.hello.is-breathing .gift { animation: gift-breath 2s linear; transform-origin: 50% 57%; }
+.hello.is-breathing .gift--glow { animation: gift-breath 2s linear, gift-glow 2s linear both; }
+@keyframes gift-glow {
+  0%, 100% { opacity: 0; animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  45% { opacity: 0.35; /* 0.6 looked like the hovered name; Mintra wanted it softer still */ animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+}
+@keyframes gift-breath {
+  0%, 100% { transform: scale(1); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  45% { transform: scale(1.02); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+}
+/* the little hearts and sparkles: out through the gap on the right, then up and away */
+.gift__puff { opacity: 0; stroke: none; }
+.hello.is-open .gift__puff { animation: gift-puff 2.5s cubic-bezier(0.33, 0.6, 0.6, 1) both; }
+@keyframes gift-puff {
+  0% { opacity: 0; transform: translate(44px, 48px) scale(0.2); }
+  28% { opacity: 0.98; transform: translate(calc(47px + var(--dx) * 0.35), calc(44px + var(--dy) * 0.18)) scale(1.05) rotate(calc(var(--spin) * 0.4)); }
+  65% { opacity: 0.85; transform: translate(calc(45px + var(--dx) * 0.78), calc(46px + var(--dy) * 0.66)) scale(0.95) rotate(calc(var(--spin) * 0.75)); }
+  100% { opacity: 0; transform: translate(calc(45px + var(--dx)), calc(46px + var(--dy))) scale(0.65) rotate(var(--spin)); }
 }
 
 /* 21–24 Dec: little sparkles around the face (they come with the eyes and twinkle softly),
@@ -385,6 +468,12 @@ a {
 .phrase {
   white-space: nowrap;
 }
+/* a word that fades in with a blur (special days) needs room for its glow: Safari cuts the glow at the word's own box,
+   which left faint squares behind each word. The padding is cancelled by the margin, so nothing moves */
+.line.is-intro .phrase {
+  padding: 1.3em;
+  margin: -1.3em;
+}
 
 .line.is-in {
   opacity: 1;
@@ -439,6 +528,7 @@ a {
   color: rgb(var(--ink));
 }
 
+.line--wonder.line--gift,
 .line--wonder:has(> .greet-tree) {
   --hand-k: 1.08;
 }
@@ -474,8 +564,10 @@ a {
     0 0 14px rgb(255 255 255 / 0.5),
     0 0 32px rgb(255 255 255 / 0.35) !important;
 }
-/* the day's words at night: the same haze, lighter, so the longer Thai lines stay crisp */
-.whisper[data-kind='phase'] .line {
+/* the day's words at night: the same haze, lighter, so the longer Thai lines stay crisp.
+   Special days share it, day and night (Mintra, 2026-12-24; they had their own peach glow) */
+.whisper[data-kind='phase'] .line,
+.whisper[data-kind='greet'] .line {
   text-shadow:
     0 0 4px rgb(255 255 255 / 0.3),
     0 0 14px rgb(255 255 255 / 0.42),
@@ -554,20 +646,6 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .name-cloud__puff, .name-cloud__spark { animation: none; }
   .name-cloud__spark { opacity: 0.9; }
-}
-
-/* the Christmas greeting's own glow: Pale Peach (#F2C6B6, from the mintraverse CI) instead of the usual blue-grey.
-   By day a white haze like the other words', melting into the same peach further out; no dark edge (Mintra, 2026-12-23) */
-.whisper[data-kind='greet'] .line {
-  text-shadow:
-    0 0 10px rgb(242 198 182 / 0.45),
-    0 0 22px rgb(242 198 182 / 0.25) !important;
-}
-[data-v='b'][data-b-lit] .whisper[data-kind='greet'] .line {
-  text-shadow:
-    0 0 4px rgb(255 255 255 / 0.45),
-    0 0 12px rgb(255 240 232 / 0.5),
-    0 0 26px rgb(242 198 182 / 0.55) !important;
 }
 
 /* the Christmas greeting's little tree: thin soft-mint lines, a champagne star on top that breathes softly */
@@ -1923,8 +2001,8 @@ a {
   /* a little star alive in the daytime: a soft lavender-grey edge on the line (the warm-ivory halo behind is unchanged) */
   filter: drop-shadow(0 0 0.8px rgb(120 133 165 / 0.4)); /* #7885A5 */
 }
-/* the words in the middle of the sky glow softly white by day, no dark edge (Mintra, 2026-12-23).
-   Special days keep their own peach glow (.whisper[data-kind='greet']) */
+/* the words in the middle of the sky glow softly white by day, no dark edge (Mintra, 2026-12-23),
+   special days too */
 [data-v='b'][data-b-lit] .line,
 [data-v='b'][data-b-lit] .nudge {
   text-shadow:
