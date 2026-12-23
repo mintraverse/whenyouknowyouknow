@@ -352,6 +352,10 @@ a {
   transition: opacity 1.8s cubic-bezier(0.45, 0, 0.55, 1); /* slow and soft, like the eyes */
 }
 .hello.is-counting .hello__count { opacity: 1; }
+/* at night: only a thin glow close to the lines, like the day's words, and the countdown shares it instead of adding
+   two of its own (three layers in all; Mintra, 2026-12-24). The gift keeps the glow it was tuned with */
+:root:not([data-b-lit]) .hello:not(.has-gift) { filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.3)); }
+:root:not([data-b-lit]) .hello__count { text-shadow: none; }
 
 /* the nudge: one quieter line, asked once (fade in 1.8 s, hold 7 s, fade out 2.5 s) */
 .nudge {
@@ -554,24 +558,11 @@ a {
 .whisper[data-kind='wish'] .line + .line.is-in {
   opacity: 0.88;
 }
-/* the wish glows in a soft, wide white haze, like the light the star left behind; the name's secret and Vega's piano
-   line share it at night (Mintra, 2026-12-23). By day the rule further down ([data-b-lit] .line) takes over */
-.whisper[data-kind='wish'] .line,
-.whisper[data-kind='name'] .line,
-.whisper[data-kind='wonder'] .line {
-  text-shadow:
-    0 0 4px rgb(255 255 255 / 0.4),
-    0 0 14px rgb(255 255 255 / 0.5),
-    0 0 32px rgb(255 255 255 / 0.35) !important;
-}
-/* the day's words at night: the same haze, lighter, so the longer Thai lines stay crisp.
-   Special days share it, day and night (Mintra, 2026-12-24; they had their own peach glow) */
-.whisper[data-kind='phase'] .line,
-.whisper[data-kind='greet'] .line {
-  text-shadow:
-    0 0 4px rgb(255 255 255 / 0.3),
-    0 0 14px rgb(255 255 255 / 0.42),
-    0 0 30px rgb(255 255 255 / 0.28) !important;
+/* at night every line in the middle has one thin glow close to its letters: the day's words, the special days, the wish,
+   the name's secret and Vega's piano line (several layers showed as rings on the dark sky; Mintra, 2026-12-24).
+   By day the rule further down ([data-b-lit] .line) takes over */
+.whisper:is([data-kind='phase'], [data-kind='greet'], [data-kind='wish'], [data-kind='name'], [data-kind='wonder']) .line {
+  text-shadow: 0 0 4px rgb(255 255 255 / 0.3) !important;
 }
 /* ✦ at the end of the wish: champagne white, ~60% of the line's letters; in 400 ms after the words,
    one soft twinkle, then still until it fades out with them */
@@ -620,7 +611,7 @@ a {
   margin-left: 0.08em;
   vertical-align: -0.04em;
   fill: rgb(255 253 248 / 0.94);
-  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.45)) drop-shadow(0 0 10px rgb(255 255 255 / 0.4));
+  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.3)); /* the same thin glow as its words */
 }
 [data-v='b'][data-b-lit] .name-cloud {
   /* by day a soft white halo, no dark edge (Mintra, 2026-12-23) */
