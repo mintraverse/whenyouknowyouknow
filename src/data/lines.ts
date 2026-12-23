@@ -121,6 +121,7 @@ export const nameSecret = ['where is your cloud?'];
 /**
  * Asked once per visit, after the first lines have gone and the sky has been quiet a moment,
  * only if the smile below hasn't been tapped yet. Never asked twice.
+ * PAUSED for now (Mintra, 2026-12-23): see "NUDGE PAUSED" in page.ts.
  */
 export const nudge = 'แล้วคุณล่ะคะ ยิ้มได้หรือยัง :)';
 

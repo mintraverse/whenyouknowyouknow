@@ -114,7 +114,7 @@ const QUIET = 2750; // the sky stays silent this long before asking
 
 // ───────── the time dial waits its turn (Mintra, 2026-12-21) ─────────
 // smile → the day's words → (if they haven't smiled) the nudge; once the last of these is ~70% faded out,
-// the dial on the right fades in slowly (1.5 s), and only then its little "move the sun" hint
+// the dial on the right fades in slowly (1.8 s), and only then its little "move the sun" hint
 const dialWrapEl = $('[data-dial-wrap]');
 let dialIn = false;
 let dialT = 0;
@@ -290,6 +290,28 @@ if (dialWrapEl) {
   }
 }
 
+// While words are up in the middle of the sky the dial steps back, and comes in again as they melt away, just like
+// after the day's words (Mintra, 2026-12-23). Except when the dial itself brought the words (the sun was moved, or
+// `↺ now`), or it's being used by keyboard: it never slips out from under someone's hand
+let dialUsedAt = -Infinity;
+let dialBackT = 0;
+function dialStepsBack() {
+  if (!dialIn || !dialWrapEl || reduced()) return;
+  clearTimeout(dialBackT);
+  if (dragging || performance.now() - dialUsedAt < 2500 || dialWrapEl.querySelector(':focus-visible')) return;
+  closeWeather(true);
+  dialWrapEl.inert = true;
+  dialWrapEl.classList.add('is-away');
+}
+function dialComesBack(afterMs: number) {
+  if (!dialWrapEl?.classList.contains('is-away')) return;
+  clearTimeout(dialBackT);
+  dialBackT = window.setTimeout(() => {
+    dialWrapEl.inert = false;
+    dialWrapEl.classList.remove('is-away');
+  }, afterMs);
+}
+
 function scheduleNudge(afterMs: number) {
   clearTimeout(nudgeWaitT);
   if (nudged || !nudgeEl) return;
@@ -297,6 +319,10 @@ function scheduleNudge(afterMs: number) {
 }
 
 function showNudge() {
+  // NUDGE PAUSED (Mintra, 2026-12-23): the question isn't asked for now; the sky has been quiet, so the dial just comes.
+  // To bring it back: remove the line below and the comment marks around the block, and the other "NUDGE PAUSED" further down
+  revealDial();
+  /*
   if (smileWrap?.classList.contains('is-bloomed')) revealDial(); // they've smiled already: no question, the dial comes
   if (nudged || !nudgeEl || smileWrap?.classList.contains('is-bloomed')) return;
   if (littleNote?.isOpen()) return; // asked again once the note has gone (its onClose)
@@ -317,6 +343,7 @@ function showNudge() {
   // its halo swells ~20% brighter and wider over 1.8 s, then lets it out over 2.6 s, once
   nudgeT.push(window.setTimeout(() => smileBtn?.classList.add('is-listening'), 1800 + 600));
   nudgeT.push(window.setTimeout(() => endNudge(false), 1800 + 7000)); // holds 7 s, then fades out over 2.5 s
+  */
 }
 
 /** quick = they smiled (fades with the smile), otherwise the slow 2.5 s fade */
@@ -428,6 +455,8 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
   if (kind === 'phase') { phaseOn = true; phaseCue('in'); }
   else if (phaseOn) { phaseOn = false; phaseCue('cancel'); } // cut short: the sky goes back to its own timing
   endNudge(false); // never two voices at once
+  if (!dialIn) clearTimeout(dialT); // about to come in for the first time: after these words instead
+  dialStepsBack();
   const old = whisper.querySelectorAll('.line');
   old.forEach((el) => el.classList.remove('is-in'));
   const swap = old.length ? 700 : 0;
@@ -470,13 +499,17 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       star.innerHTML = '<path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z"/>';
       ps[ps.length - 1].append('\u00a0', star);
     }
-    // the name's secret ends on a little cloud: part of the line, it rises and fades with the words
+    // the name's secret ends on a little cloud: part of the line, it rises and fades with the words. It floats a little,
+    // and two tiny sparkles twinkle by it, like the ones on the clouds in the sky
     if (kind === 'name' && ps.length) {
       const cloud = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       cloud.setAttribute('class', 'name-cloud');
       cloud.setAttribute('viewBox', '0 0 28 18');
       cloud.setAttribute('aria-hidden', 'true');
-      cloud.innerHTML = '<path d="M6.4 16.5a4.9 4.9 0 0 1-.6-9.76A7.4 7.4 0 0 1 19.9 5.6a5.5 5.5 0 0 1 1.9 10.9Z"/>';
+      cloud.innerHTML =
+        '<path class="name-cloud__puff" d="M6.4 16.5a4.9 4.9 0 0 1-.6-9.76A7.4 7.4 0 0 1 19.9 5.6a5.5 5.5 0 0 1 1.9 10.9Z"/>' +
+        `<path class="name-cloud__spark" d="${spark4(25, 1.6, 3.4)}"/>` +
+        `<path class="name-cloud__spark name-cloud__spark--b" d="${spark4(29.6, 7.2, 2)}"/>`;
       ps[ps.length - 1].append('\u00a0', cloud);
     }
     // the Christmas greeting ends on a little tree drawn in thin mint lines, its champagne star breathing softly
@@ -536,14 +569,14 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
     }
     // phase lines and the name's secret come one line at a time; the wish's second line follows 700 ms behind
     // (an intro greeting shows its lines at once: the icon draws itself first; the words' own timing is in the CSS)
-    const gap = kind === 'wonder' || (kind === 'greet' && intro && !reduced()) ? 0 : kind === 'wish' ? 700 : kind === 'greet' ? 1400 : 2200;
+    const gap = kind === 'wonder' || (kind === 'greet' && intro && !reduced()) ? 0 : kind === 'wish' ? 700 : kind === 'greet' ? 1400 : 2000;
     ps.forEach((p, i) => whisperT.push(window.setTimeout(() => p.classList.add('is-in'), 60 + i * gap)));
     // +600 ms because the fade-in is now 2.2 s (was 1.6 s): the time it reads fully clear stays the same
-    // the name's secret stays a little longer than anything else
+    // the name's secret is one short line: 5 s fully clear (Mintra, 2026-12-23; was ~10 s when it had two lines)
     // the wish stays ~7 s once both lines are clear: time to actually make one
     const hold =
-      kind === 'phase' ? 9600 + (ps.length - 1) * gap
-      : kind === 'name' ? 12500 + (ps.length - 1) * gap
+      kind === 'phase' ? 7260 + (ps.length - 1) * gap // the last line fully clear for 5 s, the first ~7 s; they leave together (Mintra, 2026-12-23)
+      : kind === 'name' ? 7260 + (ps.length - 1) * gap
       : kind === 'wish' ? 9200 + (ps.length - 1) * gap
       : kind === 'greet' ? (intro && !reduced() ? introHold(ps.length) + (icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (ps.length - 1) * gap)
       : 7100;
@@ -552,8 +585,11 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       if (kind === 'phase') {
         phaseOn = false;
         phaseCue('out');
-        if (nudged) revealDial(1400); // already smiled: no nudge to wait for; ~70% into the words' 2 s fade
       }
+      // ~70% into the words' 2 s fade
+      dialComesBack(1400);
+      // NUDGE PAUSED: was `if (kind === 'phase' && nudged) revealDial(1400)` (only when they had already smiled)
+      if (!helloT.length) revealDial(1400); // the first time (after a greeting, the day's words come first)
     }, hold));
     scheduleNudge(hold + 2000); // once these lines have melted away (2 s), and the sky has been quiet
   }, swap));
@@ -902,7 +938,7 @@ if (moonEl && vega) {
 
 // ───────── the name in the tag ─────────
 // tap "whenyouknowyouknow" (any time, again and again): the words in the middle fade, the sky keeps moving,
-// and one line comes up in its place, line by line, staying a little longer than the others. Nothing to answer.
+// and one line comes up in its place. Nothing to answer.
 const nameBtn = $('[data-name]');
 nameBtn?.addEventListener('click', () => {
   hideAside(true);
@@ -1400,6 +1436,7 @@ function dropHint() {
 dial.addEventListener('input', () => {
   dropHint();
   dragging = true;
+  dialUsedAt = performance.now();
   clock.setMinute(Number(dial.value));
   placeDial(clock.hour());
   clearTimeout(settleT);
@@ -1412,6 +1449,7 @@ dial.addEventListener('blur', () => { dragging = false; });
 
 nowBtn.addEventListener('click', () => {
   clock.reset();
+  dialUsedAt = performance.now();
   dragging = false;
   if (helloT.length) helloDone();
   placeDial(clock.hour());

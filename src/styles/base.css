@@ -475,6 +475,23 @@ a {
 .whisper[data-kind='wish'] .line + .line.is-in {
   opacity: 0.88;
 }
+/* the wish glows in a soft, wide white haze, like the light the star left behind; the name's secret and Vega's piano
+   line share it at night (Mintra, 2026-12-23). By day the rule further down ([data-b-lit] .line) takes over */
+.whisper[data-kind='wish'] .line,
+.whisper[data-kind='name'] .line,
+.whisper[data-kind='wonder'] .line {
+  text-shadow:
+    0 0 4px rgb(255 255 255 / 0.4),
+    0 0 14px rgb(255 255 255 / 0.5),
+    0 0 32px rgb(255 255 255 / 0.35) !important;
+}
+/* the day's words at night: the same haze, lighter, so the longer Thai lines stay crisp */
+.whisper[data-kind='phase'] .line {
+  text-shadow:
+    0 0 4px rgb(255 255 255 / 0.3),
+    0 0 14px rgb(255 255 255 / 0.42),
+    0 0 30px rgb(255 255 255 / 0.28) !important;
+}
 /* ✦ at the end of the wish: champagne white, ~60% of the line's letters; in 400 ms after the words,
    one soft twinkle, then still until it fades out with them */
 .wish-star {
@@ -511,23 +528,47 @@ a {
   filter: drop-shadow(0 0 3px rgb(255 235 196 / 0.45));
 }
 
-/* the name's secret ends on a little cloud: soft white, about as tall as the letters; no animation of its own */
+/* the name's secret ends on a little cloud: soft white, about as tall as the letters. It floats very gently,
+   and two tiny champagne sparkles twinkle by it, taking turns: as one dims the other brightens, so there is always
+   a light on (Mintra, 2026-12-23) */
 .name-cloud {
   display: inline-block;
+  overflow: visible;
   width: 1.12em;
   height: 0.72em;
   margin-left: 0.08em;
   vertical-align: -0.04em;
   fill: rgb(255 253 248 / 0.94);
-  filter: drop-shadow(0 0 3px rgb(255 253 248 / 0.4));
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.45)) drop-shadow(0 0 10px rgb(255 255 255 / 0.4));
 }
 [data-v='b'][data-b-lit] .name-cloud {
   /* by day a soft white halo, no dark edge (Mintra, 2026-12-23) */
   filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.6)) drop-shadow(0 0 9px rgb(255 255 255 / 0.55));
 }
 
+.name-cloud__puff { animation: name-cloud-float 5.2s ease-in-out infinite; }
+.name-cloud__spark {
+  fill: #fff1d6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: name-cloud-twinkle 2.2s ease-in-out infinite;
+}
+.name-cloud__spark--b { animation-delay: -1.1s; } /* half a turn behind */
+@keyframes name-cloud-float {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(0.5px, -1.1px); }
+}
+@keyframes name-cloud-twinkle {
+  0%, 100% { opacity: 0.2; transform: scale(0.6); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .name-cloud__puff, .name-cloud__spark { animation: none; }
+  .name-cloud__spark { opacity: 0.9; }
+}
+
 /* the Christmas greeting's own glow: Pale Peach (#F2C6B6, from the mintraverse CI) instead of the usual blue-grey.
-   By day a slightly deeper peach gives the white letters their edge; soft, no offset */
+   By day a white haze like the other words', melting into the same peach further out; no dark edge (Mintra, 2026-12-23) */
 .whisper[data-kind='greet'] .line {
   text-shadow:
     0 0 10px rgb(242 198 182 / 0.45),
@@ -535,9 +576,9 @@ a {
 }
 [data-v='b'][data-b-lit] .whisper[data-kind='greet'] .line {
   text-shadow:
-    0 0 1px rgb(184 112 92 / 0.55),
-    0 0 4px rgb(206 136 112 / 0.4),
-    0 0 12px rgb(242 198 182 / 0.45) !important;
+    0 0 4px rgb(255 255 255 / 0.45),
+    0 0 12px rgb(255 240 232 / 0.5),
+    0 0 26px rgb(242 198 182 / 0.55) !important;
 }
 
 /* the Christmas greeting's little tree: thin soft-mint lines, a champagne star on top that breathes softly */
@@ -563,13 +604,15 @@ a {
   transform-origin: center;
   animation: greet-star 2.8s ease-in-out infinite;
 }
-/* by day: a thin, soft teal edge so the mint lines hold against the pale sky (night stays as it is) */
+/* (by day all these little drawings: lighter lines in a soft white glow, no dark edge; Mintra, 2026-12-23;
+   nights stay as they are) */
 [data-v='b'][data-b-lit] .greet-tree__tree {
+  stroke: #b6f8d8; /* a greener mint: without its old teal edge it read as sky blue */
   stroke-width: 1.25;
-  filter: drop-shadow(0 0 0.7px rgb(52 104 116 / 0.6)) drop-shadow(0 0 2.5px rgb(74 128 140 / 0.35));
+  filter: drop-shadow(0 0 3.5px rgb(255 255 255 / 0.55));
 }
 [data-v='b'][data-b-lit] .greet-tree__star {
-  filter: drop-shadow(0 0 0.7px rgb(120 96 60 / 0.5)) drop-shadow(0 0 2px rgb(255 230 181 / 0.8));
+  filter: drop-shadow(0 0 2px rgb(255 240 210 / 0.9));
 }
 /* Christmas Day's hello: the tree alone in the middle, a little bigger; its lines draw themselves, its star winks,
    then it slides right into its place after the words (shrinking to size) while "merry christmas" comes in */
@@ -733,9 +776,9 @@ a {
     greet-tree-glow-day 1.8s ease-out 0.15s forwards;
 }
 @keyframes greet-tree-glow-day {
-  0% { filter: drop-shadow(0 0 0.7px rgb(52 104 116 / 0.6)) drop-shadow(0 0 2.5px rgb(74 128 140 / 0.35)); }
-  40% { filter: drop-shadow(0 0 0.7px rgb(52 104 116 / 0.6)) drop-shadow(0 0 5px rgb(255 255 255 / 0.9)); }
-  100% { filter: drop-shadow(0 0 0.7px rgb(52 104 116 / 0.6)) drop-shadow(0 0 3px rgb(255 255 255 / 0.6)); }
+  0% { filter: drop-shadow(0 0 3.5px rgb(255 255 255 / 0.55)); }
+  40% { filter: drop-shadow(0 0 5px rgb(255 255 255 / 0.95)); }
+  100% { filter: drop-shadow(0 0 3.5px rgb(255 255 255 / 0.65)); }
 }
 /* the lavender and champagne stars, now little sparkles on its branches */
 .greet-tree__orn {
@@ -813,9 +856,10 @@ a {
   20%, 100% { opacity: 0.75; transform: scale(1); }
 }
 /* by day: a thin, soft edge so the pale lines hold against the pale sky (night stays as it is) */
-[data-v='b'][data-b-lit] .greet-fw__big { filter: drop-shadow(0 0 0.7px rgb(52 104 116 / 0.6)) drop-shadow(0 0 2.5px rgb(74 128 140 / 0.35)); }
-[data-v='b'][data-b-lit] .greet-fw__small { filter: drop-shadow(0 0 0.7px rgb(84 72 128 / 0.6)) drop-shadow(0 0 2.5px rgb(104 92 150 / 0.35)); }
-[data-v='b'][data-b-lit] .greet-fw__spark { filter: drop-shadow(0 0 0.7px rgb(120 96 60 / 0.5)) drop-shadow(0 0 2px rgb(255 230 181 / 0.8)); }
+/* by day: lighter lines in a soft white glow, no dark edge (Mintra, 2026-12-23) */
+[data-v='b'][data-b-lit] .greet-fw__big { stroke: #baf7ea; filter: drop-shadow(0 0 3.5px rgb(255 255 255 / 0.55)); }
+[data-v='b'][data-b-lit] .greet-fw__small { stroke: #dccfff; filter: drop-shadow(0 0 3.5px rgb(255 255 255 / 0.5)); }
+[data-v='b'][data-b-lit] .greet-fw__spark { filter: drop-shadow(0 0 2px rgb(255 240 210 / 0.9)); }
 @media (prefers-reduced-motion: reduce) {
   .greet-fw__big, .greet-fw__small, .greet-fw__spark { animation: none; opacity: 0.9; }
 }
@@ -989,7 +1033,7 @@ a {
   --t: 0.5;
   /* it waits its turn: in slowly once the first words (and the nudge) are ~70% gone (page.ts revealDial) */
   opacity: 0;
-  transition: opacity 1.5s cubic-bezier(0.45, 0, 0.55, 1);
+  transition: opacity 1.8s cubic-bezier(0.45, 0, 0.55, 1);
   position: absolute;
   right: calc(var(--safe-r) + var(--edge));
   top: 50%;
@@ -1685,17 +1729,16 @@ a {
 @media (max-width: 560px) {
   .whisper,
   .nudge {
+    /* in the middle of the screen (Mintra, 2026-12-23; it used to sit to the left, beside the dial). Still 6rem narrower
+       than the screen: when the sun is moved the dial stays, and the words must not run into it */
     top: 42%;
-    left: calc(var(--safe-l) + var(--edge));
-    transform: translateY(-50%);
     width: calc(100vw - 2 * var(--edge) - 6rem - var(--safe-l) - var(--safe-r));
   }
 
-  .nudge {
-    text-align: left;
+  /* the day's words can be up beside the dial: they also keep clear of the time next to the sun */
+  .line--phase {
+    max-width: max(12.3rem, 100vw - 2 * var(--edge) - 9.6rem);
   }
-
-
 
   .dial__rail {
     height: clamp(8rem, 26vh, 11rem);
@@ -2068,6 +2111,8 @@ a {
 }
 
 .dial.is-in { opacity: 1; }
+/* words are up in the middle of the sky: it steps back until they melt away (page.ts dialStepsBack) */
+.dial.is-in.is-away { opacity: 0; transition-duration: 2.2s; } /* as slowly as the words come in */
 .dial.is-still { transition: none; }
 
 /* the log floats free of everything: the smile and the signature never move.
@@ -2206,9 +2251,9 @@ a {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.72; transform: scale(0.88); }
 }
-[data-v='b'][data-b-lit] .greet-ss__star--mint { filter: drop-shadow(0 0 0.7px rgb(52 104 116 / 0.6)) drop-shadow(0 0 2.2px rgb(74 128 140 / 0.35)); }
-[data-v='b'][data-b-lit] .greet-ss__star--lav { filter: drop-shadow(0 0 0.7px rgb(84 72 128 / 0.6)) drop-shadow(0 0 2.2px rgb(104 92 150 / 0.35)); }
-[data-v='b'][data-b-lit] .greet-ss__tail { filter: drop-shadow(0 0 0.6px rgb(60 80 110 / 0.45)); }
+[data-v='b'][data-b-lit] .greet-ss__star--mint { filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.55)); }
+[data-v='b'][data-b-lit] .greet-ss__star--lav { fill: #dccfff; filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.5)); }
+[data-v='b'][data-b-lit] .greet-ss__tail { filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.45)); }
 
 /* the intro, in the middle (×1.8, like the tree and the fireworks): the mint one comes in first, gliding down at a
    gentle slant with its tail drawing out behind it (0.3 s), the lavender one a little after (0.75 s); then both
