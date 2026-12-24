@@ -27,3 +27,5 @@
 .dev-sky { top: auto; bottom: 8px; flex-direction: column; max-width: 210px; color: rgb(255 255 255 / 0.6); }
 .dev-sky > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .dev-sky[hidden] { display: none; }
+/* just the sky. : the preview panels step aside too */
+:root[data-sky-only] .dev-note { opacity: 0; pointer-events: none; }

@@ -57,8 +57,14 @@ const stars = [0, 1, 2, 3];
     <main class="room">
       <canvas class="sky" data-sky aria-hidden="true"></canvas>
 
+      <!-- just the sky. (skyonly.ts): the only words while the page is away -->
+      <div class="whisper sky-words" data-kind="greet" data-sky-words aria-hidden="true"><p class="line line--wonder" lang="en">just the sky.</p></div>
+
+      <!-- everything that isn't sky sits in a page layer, so it can all melt away together (skyonly.ts) -->
+      <div class="page" data-page>
       <!-- one line when it fits; on narrow phones two deliberate lines, like a note on a gift tag (page.ts decides) -->
       <p class="tag" data-tag lang="en"><span class="tag__a">a little care kit</span><span class="tag__dot"> · </span><span class="tag__b">for <button type="button" class="tag__name" data-name data-text="whenyouknowyouknow">whenyouknowyouknow</button></span></p>
+      </div>
 
       <!-- hidden wonders: stars at night, sparkles on the clouds by day -->
       {stars.map(() => (
@@ -89,6 +95,7 @@ const stars = [0, 1, 2, 3];
         </button>
       ))}
 
+      <div class="page" data-page>
       <!-- a smile says hello first, on every visit, then the words come -->
       <div class="hello" data-hello aria-hidden="true">
         <svg viewBox="0 0 24 24">
@@ -185,6 +192,7 @@ const stars = [0, 1, 2, 3];
           <!-- only the full stop after "unsaid" opens the log (Mintra, 2026-12-18): the words themselves are just words -->
           <p class="signature"><span class="signature__btn" data-sig-words data-text="— me and the thing unsaid.">— me and the thing unsaid<button type="button" class="signature__dot" data-sig aria-label="mission log" aria-expanded="false" aria-controls="mission-log">.</button></span></p>
         </div>
+      </div>
       </div>
     </main>
 

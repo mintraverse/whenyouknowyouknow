@@ -222,6 +222,8 @@ export function setCloudWeather(w: CloudWeather | null, ms?: number) {
 /** if a tap at (x, y) caught a shooting star still crossing (or melting): where its head is, and ms until it's gone */
 let catchShoot: (x: number, y: number, peek?: boolean) => { x: number; y: number; left: number } | null = () => null;
 export const shootingStarAt = (x: number, y: number) => catchShoot(x, y);
+/** is there one here? (it isn't caught) */
+export const shootingStarNear = (x: number, y: number) => !!catchShoot(x, y, true);
 
 // ───────── canvas ─────────
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;

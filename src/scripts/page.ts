@@ -18,8 +18,9 @@ import { isSecretMinute, starAt } from './constellations';
 import { note as liveNote, type Note } from '../data/note';
 import { isNoteActive, mountNote, setReadId } from './note';
 import { DAILY, paletteOf, thaiDay, type PaletteId } from './daily';
+import { mountSkyOnly } from './skyonly';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
-import { clock, cloudClear, constellations, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, setCloudWeather, shootingStarAt, type RGB, type SkyState } from './sky';
+import { clock, cloudClear, constellations, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
@@ -28,6 +29,9 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 const root = document.documentElement;
 const canvas = $<HTMLCanvasElement>('[data-sky]')!;
+const pageEls = $$('[data-page]'); // everything that isn't sky (the tag; and all the rest)
+const pageEl = pageEls[pageEls.length - 1];
+let skyOnly: ReturnType<typeof mountSkyOnly> | null = null; // just the sky. (at the end of this file)
 const cloudWonders = $$<HTMLElement>('[data-wonder="cloud"]');
 const starWonders = $$<HTMLElement>('[data-wonder="star"]');
 
@@ -615,6 +619,7 @@ function maybeSayPhase(h: number, force = false) {
   const greet = greeting();
   if (greet) {
     if (greetSaid) return;
+    if (skyOnly?.on && !force) return; // a special day turned while only the sky was up: its opening waits for the page
     // the sky was left open and midnight has just turned to a special day: its own opening (drawing, then words),
     // once nothing else is being read. (This is asked again every half second)
     if (littleNote?.isOpen()) return;
@@ -625,6 +630,7 @@ function maybeSayPhase(h: number, force = false) {
   const p = phaseAt(h);
   if (!force && p.id === shownPhase) return;
   shownPhase = p.id;
+  if (skyOnly?.on && !force) return; // the hours go by quietly while there's only the sky
   say(p.lines, 'phase');
 }
 
@@ -1085,7 +1091,7 @@ document.addEventListener('keydown', (e) => {
 // away with it; ~400 ms after it's gone, the wish comes up in the middle of the sky, line by line
 let wishT = 0;
 document.addEventListener('click', (e) => {
-  if ((e.target as Element).closest('button, a, input, label, [data-tag]')) return;
+  if ((e.target as Element).closest('button, a, input, label, [data-tag]') || skyOnly?.quiet) return;
   const hit = shootingStarAt(e.clientX, e.clientY);
   if (!hit) return;
   window.clearTimeout(wishT);
@@ -1426,7 +1432,7 @@ function paintRegions(hour: number) {
   const lit = low === 'dark' ? 1 : 0; // 1 = a bright sky or glowing sunset behind them
   // version B by day: the clouds thin out softly behind the smile and its words as they drift past
   const smileBox = $('.smile')?.getBoundingClientRect();
-  if (VERSION_B && lit && smileBox && smileBox.width) {
+  if (VERSION_B && lit && smileBox && smileBox.width && !skyOnly?.on) { // (just the sky: no smile to make room for)
     cloudClear.x = smileBox.left + smileBox.width / 2;
     cloudClear.y = smileBox.top + smileBox.height / 2;
     cloudClear.rx = Math.max(140, smileBox.width * 1.25);
@@ -1672,7 +1678,7 @@ function burst(origin: HTMLElement) {
     path.setAttribute('fill', colour);
     el.append(path);
     el.style.filter = `drop-shadow(0 0 ${(size / 2.2).toFixed(1)}px ${colour})`;
-    document.body.append(el);
+    pageEl.append(el);
 
     const angle = i * step + rand(-0.25, 0.25);
     const up = Math.sin(angle) < 0;
@@ -1736,9 +1742,8 @@ if (import.meta.env.DEV && previewNote && devQ?.get('note')) {
 }
 if (isNoteActive(theNote)) {
   const tagName = $('[data-name]');
-  const room = $('.room');
-  if (tagName && room) {
-    littleNote = mountNote(theNote, tagName, room, {
+  if (tagName) {
+    littleNote = mountNote(theNote, tagName, pageEl, {
       onOpen: () => {
         hideAside(true);
         endNudge(false);
@@ -1770,6 +1775,24 @@ const fitTag = () => {
 fitTag();
 window.addEventListener('resize', fitTag);
 document.fonts?.ready.then(fitTag);
+
+// ───────── just the sky. ─────────
+// a double click / double tap on the empty sky (or Escape, to come back): skyonly.ts
+skyOnly = mountSkyOnly({
+  ui: pageEls,
+  sky: canvas,
+  words: $('[data-sky-words]')!,
+  wonders: () => [...starWonders, ...cloudWonders, treeTop, moonEl].filter((el): el is HTMLButtonElement => !!el),
+  taken: shootingStarNear,
+  onEnter: () => { window.clearTimeout(wishT); root.dataset.skyOnly = ''; },
+  onGone: () => {
+    hideAside(true);
+    closeWeather(true);
+    setLog(false);
+    if (littleNote?.isOpen()) littleNote.close(true);
+  },
+  onExit: () => { delete root.dataset.skyOnly; },
+});
 
 // local preview: the weather on/off, real (weather.json) or made up, and each made-up city's sky
 if (import.meta.env.DEV && wxEl && devQ) {

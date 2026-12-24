@@ -96,6 +96,16 @@ a {
   width: 100%;
   height: 100%;
   display: block;
+  touch-action: manipulation; /* a double tap on the sky is ours (skyonly.ts), not a zoom; pinching still zooms */
+}
+
+/* everything that isn't sky. Usually it isn't there as a box at all; while it melts away and comes back it is one layer,
+   the size of the room and above the stars, so nothing inside it moves or changes places */
+.page.is-veiled {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
 }
 
 .tag {
@@ -540,6 +550,18 @@ a {
 .line--wonder.line--gift,
 .line--wonder:has(> .greet-tree) {
   --hand-k: 1.08;
+}
+/* just the sky. : where a special day's words are, in the same hand and light, 10% smaller than merry christmas.
+   It only fades (skyonly.ts) */
+.sky-words {
+  opacity: 0;
+}
+.sky-words .line {
+  --hand-k: 0.972;
+  opacity: 1;
+  transform: none;
+  filter: none;
+  transition: none;
 }
 /* the little drawings at the end of a line keep their own size, whatever the words' */
 .line--wonder > svg {
