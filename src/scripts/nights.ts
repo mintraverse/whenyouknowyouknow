@@ -49,6 +49,7 @@ export const isGiftDay = () => (forcedDay ?? today()) === '05-31';
 // worked out with Meeus' algorithm and checked against Starwalk / USNO (2026-12-16): within a minute
 const FULL_MOON_EVENINGS = new Set([
   '2026-12-23', // full 24 Dec 08:28
+  '2026-12-24', // still as good as full, and the closest one since 2018: a second night for it (Mintra)
   '2027-01-22', '2027-02-20', '2027-03-22', '2027-04-20', '2027-05-20', '2027-06-18',
   '2027-07-18', '2027-08-17', '2027-09-15', '2027-10-15', '2027-11-13', '2027-12-13',
 ]);
