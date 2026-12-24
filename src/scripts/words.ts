@@ -8,7 +8,7 @@
  * Sets about the same thing (TOGETHER) keep off neighbouring days.
  * Special days say their own greeting instead, so the times of day they fill completely are skipped, not lost.
  *
- * Changing FIRST_DAY, SEED, REST, TOGETHER or a set's code changes every day's words: leave them alone once this is live.
+ * Changing FIRST_DAY, SEED, LATE, REST, TOGETHER or a set's code changes every day's words: leave them alone once this is live.
  * `node scripts/check-daily-words.mjs` prints the days and runs the checks.
  */
 export type PhaseCode = 'M' | 'A' | 'S' | 'E' | 'L';
@@ -16,6 +16,7 @@ export type PhaseCode = 'M' | 'A' | 'S' | 'E' | 'L';
 const DAY = 86400000;
 const FIRST_DAY = Date.UTC(2026, 11, 1) / DAY; // 1 Dec 2026
 const SEED = 751225; // its own, not the sky's (daily.ts)
+const LATE = 12; // the late nights' own shuffle, chosen so the very first one (25 Dec 2026, after midnight) is L11 (Mintra)
 const REST = 11; // days from a set to the same set again
 const SPECIAL = [[1, 1], [5, 31], [12, 15], [12, 25]]; // the greetings in page.ts (dates: nights.ts)
 
@@ -59,7 +60,7 @@ function skipped(p: PhaseCode, day: number) {
 /** each phase's rounds, worked out one after the other from the first day on, as far as needed */
 const made = {} as Record<PhaseCode, { random: () => number; rounds: string[][] }>;
 function round(p: PhaseCode, codes: string[], n: number) {
-  const { random, rounds } = (made[p] ??= { random: generator(SEED * 31 + p.charCodeAt(0) * 7919), rounds: [] });
+  const { random, rounds } = (made[p] ??= { random: generator(SEED * 31 + p.charCodeAt(0) * 7919 + (p === 'L' ? LATE : 0)), rounds: [] });
   const size = codes.length;
   while (rounds.length <= n) {
     const last = rounds[rounds.length - 1];
