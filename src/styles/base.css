@@ -356,6 +356,11 @@ a {
    two of its own (three layers in all; Mintra, 2026-12-24). The gift keeps the glow it was tuned with */
 :root:not([data-b-lit]) .hello:not(.has-gift) { filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.3)); }
 :root:not([data-b-lit]) .hello__count { text-shadow: none; }
+/* by day: the same two white layers as the day's words ([data-b-lit] .line), on the face and on the countdown, with no
+   blue shadow behind them (Mintra, 2026-12-24). A drop-shadow is twice as wide as a text-shadow of the same number */
+:root[data-b-lit] .hello:not(.has-gift) { filter: none; }
+:root[data-b-lit] .hello:not(.has-gift) > svg { filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.45)) drop-shadow(0 0 7px rgb(255 255 255 / 0.5)); }
+:root[data-b-lit] .hello__count { text-shadow: 0 0 4px rgb(255 255 255 / 0.45), 0 0 14px rgb(255 255 255 / 0.5); }
 
 /* the nudge: one quieter line, asked once (fade in 1.8 s, hold 7 s, fade out 2.5 s) */
 .nudge {
@@ -372,7 +377,7 @@ a {
   letter-spacing: 0.01em;
   text-align: center;
   color: rgb(var(--ink));
-  text-shadow: 0 var(--glow-y, 0px) 10px rgb(var(--glow, 255 255 255) / calc(var(--glow-a, 0.4) * 0.8));
+  text-shadow: 0 0 4px rgb(255 255 255 / 0.3); /* at night: the same thin glow as the day's words; by day the [data-b-lit] .nudge rule below */
   opacity: 0;
   filter: blur(4px);
   pointer-events: none;
