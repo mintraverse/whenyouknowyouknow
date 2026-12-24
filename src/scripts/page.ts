@@ -18,6 +18,7 @@ import { isSecretMinute, starAt } from './constellations';
 import { note as liveNote, type Note } from '../data/note';
 import { isNoteActive, mountNote, setReadId } from './note';
 import { DAILY, paletteOf, thaiDay, type PaletteId } from './daily';
+import { breeze } from './breeze';
 import { mountSkyOnly } from './skyonly';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
 import { clock, cloudClear, constellations, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
@@ -1832,6 +1833,8 @@ if (import.meta.env.DEV && wxEl && devQ) {
   document.body.append(panel);
 }
 
+if (import.meta.env.DEV && devQ?.get('breeze') === 'off') breeze.on = false; // local preview: ?breeze=off
+
 // local preview: compare the six skies (?pal=…), the clouds (?sky=…) and the hours, on the same clouds (?seed=7).
 // Everything but the cloud lock changes in place. `hide` puts the panel away, the H key brings it back
 if (import.meta.env.DEV) void import('../styles/dev.css');
@@ -1894,6 +1897,8 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off') {
     keep('sky', k);
   });
   const speed = wx.add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
+  // a little breeze (breeze.ts): brush the mouse, or a finger, across the clouds
+  choose('breeze', [['on', 'on'], ['off', 'off']], () => (breeze.on ? 'on' : 'off'), (k) => { breeze.on = k === 'on'; keep('breeze', k); });
   const more = row('');
   const locked = !!Number(devQ.get('seed'));
   more(locked ? 'same clouds: on' : 'same clouds: off', () => { keep('seed', locked ? null : '7'); location.reload(); }).classList.toggle('is-on', locked);

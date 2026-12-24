@@ -5,6 +5,7 @@
  * Exposes onSky(cb) so the page can follow the hour (phase lines, ink colour, wonders).
  */
 
+import { breeze, drift, gusts, kept, mountBreeze, PAD, push, reach, settle, type Drift } from './breeze';
 import { createConstellations } from './constellations';
 import { paletteOf, thaiDay, type PaletteId } from './daily';
 import { forceEvening, isFullMoonNight, isMissionDay, isSpecialNight } from './nights';
@@ -270,7 +271,11 @@ interface Cloud { sprite: HTMLCanvasElement; shadow: HTMLCanvasElement; x: numbe
   /** only there when the weather asks for it: a thin wide veil, a soft heap, or a low wide bank */
   extra?: 'veil' | 'heap' | 'bank';
   /** how present it is (0…1): now, and where the weather is taking it (from → to) */
-  a: number; from: number; to: number }
+  a: number; from: number; to: number;
+  /** the breeze (breeze.ts): its puffs, with a drawing of their own while they're moving */
+  puffs: Puff[]; spark: Drift; stirred: boolean; awake?: boolean; live?: { c: HTMLCanvasElement; shade: HTMLCanvasElement } }
+/** one of the soft blobs a cloud is made of (or a bite out of it): its place in the cloud, and where the wind has it */
+interface Puff extends Drift { px: number; py: number; r: number; a: number; sx: number; bite: boolean; calm: number; light: number }
 interface Star { x: number; y: number; r: number; tw: number; ph: number; base: number }
 interface Shoot {
   x: number; y: number; dx: number; dy: number; life: number; travel: number; melt: number;
@@ -353,12 +358,18 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
    * Clouds are many small, see-through blobs instead of a few round puffs,
    * then nibbled at the edges so no two outlines are alike.
    */
-  function makeSprite(w: number, h: number, wisp: boolean): HTMLCanvasElement {
+  function makeSprite(w: number, h: number, wisp: boolean, puffs: Puff[]): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = Math.ceil(w * dpr);
     c.height = Math.ceil(h * dpr);
     const g = c.getContext('2d')!;
     g.scale(dpr, dpr);
+    // each blob is also noted down, so a breeze can move them one by one (breeze.ts)
+    const put = (x: number, y: number, r: number, a: number, sx: number, bite = false) => {
+      blob(g, x, y, r, a, sx);
+      const odd = (puffs.length * 0.61803) % 1; // everyone a little different (and no dice: the sky stays the same)
+      puffs.push({ ...drift(), px: x, py: y, r, a, sx, bite, calm: 0.88 + odd * 0.36, light: Math.min(1.15, Math.max(0.75, 1.25 - (r / h) * 2.2)) * (0.86 + odd * 0.28) });
+    };
     const bell = () => (Math.random() + Math.random() + Math.random()) / 3; // leans to the middle
 
     if (wisp) {
@@ -370,7 +381,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         const thick = Math.pow(Math.sin(Math.PI * u), 0.8);
         const x = w * (0.06 + 0.88 * u);
         const y = h * (0.5 + Math.sin(u * Math.PI * k + ph) * 0.16 + (u - 0.5) * tilt) + rand(-0.12, 0.12) * h * thick;
-        blob(g, x, y, h * rand(0.1, 0.26) * (0.4 + thick * 0.6), rand(0.07, 0.2), rand(2.2, 4));
+        put(x, y, h * rand(0.1, 0.26) * (0.4 + thick * 0.6), rand(0.07, 0.2), rand(2.2, 4));
       }
     } else {
       // a loose heap: denser and taller in the middle, frayed towards the sides
@@ -381,13 +392,13 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         const p = Math.pow(Math.sin(Math.PI * u), 0.75);
         const x = w * (0.06 + 0.88 * u);
         const y = h * 0.74 - Math.pow(Math.random(), 1.4) * h * 0.55 * p + rand(-0.04, 0.04) * h;
-        blob(g, x, y, h * rand(0.07, 0.2) * (0.45 + p * 0.65), rand(0.1, 0.28), rand(1, 1.6));
+        put(x, y, h * rand(0.07, 0.2) * (0.45 + p * 0.65), rand(0.1, 0.28), rand(1, 1.6));
       }
       // stray bits drifting off the edges
       const bits = 14 + Math.floor(Math.random() * 12);
       for (let i = 0; i < bits; i++) {
         const side = Math.random() < 0.5 ? rand(0.02, 0.2) : rand(0.8, 0.98);
-        blob(g, w * side, h * rand(0.45, 0.85), h * rand(0.04, 0.1), rand(0.05, 0.14), rand(1.4, 2.8));
+        put(w * side, h * rand(0.45, 0.85), h * rand(0.04, 0.1), rand(0.05, 0.14), rand(1.4, 2.8));
       }
     }
 
@@ -404,7 +415,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         const p = Math.pow(Math.sin(Math.PI * u), 0.75);
         y = h * 0.74 - h * 0.55 * p - h * rand(0.02, 0.1); // just above the heap's top
       }
-      blob(g, x, y, h * rand(0.05, 0.11), rand(0.18, 0.4), wisp ? rand(2, 3.5) : rand(1, 1.8));
+      put(x, y, h * rand(0.05, 0.11), rand(0.18, 0.4), wisp ? rand(2, 3.5) : rand(1, 1.8), true);
     }
     g.globalCompositeOperation = 'source-over';
     return c;
@@ -456,8 +467,9 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       const w = (wisp ? rand(280, 560) : rand(220, 460)) * scale;
       const h = w * (wisp ? rand(0.16, 0.24) : rand(0.36, 0.5));
       const y = rand(0.06, 0.62) * H;
-      const sprite = makeSprite(w, h, wisp);
-      clouds.push({ sprite, shadow: makeShadow(sprite), x: rand(-w, W), y, w, h, speed: rand(3.5, 9) * (0.6 + (y / H) * 0.8) * scale, a: 1, from: 1, to: 1 });
+      const puffs: Puff[] = [];
+      const sprite = makeSprite(w, h, wisp, puffs);
+      clouds.push({ sprite, shadow: makeShadow(sprite), x: rand(-w, W), y, w, h, speed: rand(3.5, 9) * (0.6 + (y / H) * 0.8) * scale, a: 1, from: 1, to: 1, puffs, spark: drift(), stirred: false });
     }
     // a few clouds carry a hidden sparkle
     cloudWonders.forEach((el, i) => {
@@ -480,8 +492,9 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         const room = Math.min(...clouds.map((c) => Math.hypot((c.x + c.w / 2 - px - w / 2) / (c.w + w), (c.y + c.h / 2 - py - h / 2) / (c.h + h))));
         if (room > best) [x, y, best] = [px, py, room];
       }
-      const sprite = makeSprite(w, h, extra !== 'heap');
-      clouds.push({ sprite, shadow: makeShadow(sprite), x, y, w, h, speed: rand(3.5, 9) * (0.6 + (y / H) * 0.8) * scale, extra, a: 0, from: 0, to: 0 });
+      const puffs: Puff[] = [];
+      const sprite = makeSprite(w, h, extra !== 'heap', puffs);
+      clouds.push({ sprite, shadow: makeShadow(sprite), x, y, w, h, speed: rand(3.5, 9) * (0.6 + (y / H) * 0.8) * scale, extra, a: 0, from: 0, to: 0, puffs, spark: drift(), stirred: false });
     }
     // a new size keeps the weather it had
     aimClouds();
@@ -577,6 +590,107 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     g.fillStyle = grad;
     g.fillRect(0, 0, c.width, c.height);
     return c;
+  }
+
+  // ───────── a little breeze (breeze.ts) ─────────
+  let stamp: HTMLCanvasElement | null = null; // one soft blob, drawn once, for puffs on the move
+  /** how far this cloud's puffs may be carried: the near (lower, quicker) clouds a little more, small ones less */
+  function room(c: Cloud) {
+    return (reach * (0.88 + 0.24 * ((c.y + c.h / 2) / H)) * Math.min(1, Math.max(0.75, c.w / 300))) / 1.05;
+  }
+  function stirClouds(dt: number, there: (c: Cloud) => number, up: boolean) {
+    const R = Math.min(120, Math.max(80, W * 0.09));
+    const wind = gusts(dt, R);
+    const blows = up && wind.length > 0 && breeze.on;
+    for (const c of clouds) {
+      const max = room(c);
+      if (blows && there(c) > 0.05) {
+        for (const g of wind) {
+          // how far the hand is from the cloud itself (an ellipse; its edges are only a haze)
+          const ex = Math.max(0, Math.abs(g.x - c.x - c.w / 2) - c.w * 0.36), ey = Math.max(0, Math.abs(g.y - c.y - c.h * 0.55) - c.h * 0.26);
+          const q = Math.hypot(ex, ey) / R;
+          if (q > 1.6) continue;
+          c.stirred = true;
+          for (const p of c.puffs) {
+            const d2 = ((c.x + p.px + p.x - g.x) ** 2 + (c.y + p.py + p.y - g.y) ** 2) / (R * R);
+            if (d2 > 2.6) continue;
+            const k = Math.exp(-3 * d2) * p.light * 1.35;
+            push(p, g.ix * k, g.iy * k * 0.6, max);
+          }
+          if (c.wonder) {
+            const k = Math.exp((-3 * ((c.x + c.w * 0.72 - g.x) ** 2 + (c.y + c.h * 0.28 - g.y) ** 2)) / (R * R));
+            push(c.spark, g.ix * k, g.iy * k * 0.6, max);
+          }
+        }
+      }
+      if (!c.stirred) continue;
+      let moving = settle(c.spark, dt);
+      for (const p of c.puffs) if (settle(p, dt, p.calm)) moving = true;
+      // (its drawing is kept for the next time: making a new one each time would be a hitch)
+      c.awake = moving && up && there(c) >= 0.004;
+      if (c.awake) drawLive(c, max);
+      c.stirred = moving;
+    }
+  }
+  /** the same cloud, puff by puff in the same order, each one where the wind has it. At rest it is the sprite again */
+  function drawLive(c: Cloud, max: number) {
+    if (!stamp) {
+      stamp = document.createElement('canvas');
+      stamp.width = stamp.height = 256;
+      const g = stamp.getContext('2d')!;
+      blob(g, 128, 128, 128, 1);
+    }
+    const cw = c.sprite.width / dpr, ch = c.sprite.height / dpr;
+    if (!c.live) {
+      const make = () => {
+        const n = document.createElement('canvas');
+        n.width = c.sprite.width + Math.round(PAD * 2 * dpr);
+        n.height = c.sprite.height + Math.round(PAD * 2 * dpr);
+        return n;
+      };
+      c.live = { c: make(), shade: make() };
+    }
+    const g = c.live.c.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, c.live.c.width, c.live.c.height);
+    g.setTransform(dpr, 0, 0, dpr, PAD * dpr, PAD * dpr);
+    let bite = false;
+    for (const p of c.puffs) {
+      if (p.bite !== bite) { bite = p.bite; g.globalCompositeOperation = bite ? 'destination-out' : 'source-over'; }
+      // the part of it that fits in the sprite, as when that was drawn
+      const rx = p.r * p.sx;
+      const l = Math.max(0, p.px - rx), r = Math.min(cw, p.px + rx), t = Math.max(0, p.py - p.r), b = Math.min(ch, p.py + p.r);
+      if (r <= l || b <= t) continue;
+      const k = kept(p, max), dx = p.x * k, dy = p.y * k;
+      // it lengthens a little the way it's carried
+      const ax = 1 + (0.12 * Math.abs(dx)) / max, ay = 1 + (0.08 * Math.abs(dy)) / max;
+      const mx = p.px + dx, my = p.py + dy;
+      g.globalAlpha = p.a;
+      g.drawImage(stamp, ((l - p.px + rx) / rx) * 128, ((t - p.py + p.r) / p.r) * 128, ((r - l) / rx) * 128, ((b - t) / p.r) * 128,
+        mx + (l - p.px) * ax, my + (t - p.py) * ay, (r - l) * ax, (b - t) * ay);
+    }
+    g.globalAlpha = 1;
+  }
+  /** its shadow, as makeShadow draws it */
+  function shadeLive(c: Cloud): HTMLCanvasElement {
+    const { c: from, shade } = c.live!;
+    const g = shade.getContext('2d')!;
+    g.globalCompositeOperation = 'copy';
+    g.drawImage(from, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    const top = PAD * dpr;
+    const grad = g.createLinearGradient(0, top + c.sprite.height * 0.35, 0, top + c.sprite.height * 0.85);
+    grad.addColorStop(0, 'rgba(150,158,214,0)');
+    grad.addColorStop(1, 'rgba(150,158,214,1)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, shade.width, shade.height);
+    return shade;
+  }
+  /** a cloud (or its shadow) where it is now */
+  function drawCloud(c: Cloud, shadow: boolean) {
+    if (c.live && c.awake) lctx.drawImage(shadow ? shadeLive(c) : c.live.c, c.x - PAD, c.y - PAD, c.w * (c.live.c.width / c.sprite.width), c.h * (c.live.c.height / c.sprite.height));
+    else lctx.drawImage(shadow ? c.shadow : c.sprite, c.x, c.y, c.w, c.h);
   }
 
   /** a soft rainbow arc; its feet dissolve before they reach the ground */
@@ -903,6 +1017,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     // the weather belongs to the day: by the time the stars come out the clouds are the usual ones again
     const day = smooth(Math.min(1, Math.max(0, (s.cA - 0.45) / 0.25)));
     const there = (c: Cloud) => lerp(c.extra ? 0 : 1, c.a, day);
+    if (!still) stirClouds(dt, there, s.cA > 0.05);
     if (s.cA > 0.01) {
       lctx.globalCompositeOperation = 'source-over';
       lctx.clearRect(0, 0, W, H);
@@ -914,7 +1029,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         const a = there(c);
         if (a < 0.004) continue;
         lctx.globalAlpha = a;
-        lctx.drawImage(c.sprite, c.x, c.y, c.w, c.h);
+        drawCloud(c, false);
       }
       lctx.globalAlpha = 1;
       lctx.globalCompositeOperation = 'source-atop';
@@ -930,7 +1045,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
           const a = there(c);
           if (a < 0.004) continue;
           lctx.globalAlpha = s.shade * a;
-          lctx.drawImage(c.shadow, c.x, c.y, c.w, c.h);
+          drawCloud(c, true);
         }
         lctx.globalAlpha = 1;
       }
@@ -978,7 +1093,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     // keep each cloud's hidden sparkle on its cloud
     for (const c of clouds) {
       if (!c.wonder) continue;
-      c.wonder.style.transform = `translate(${(c.x + c.w * 0.72).toFixed(1)}px, ${(c.y + c.h * 0.28).toFixed(1)}px)`;
+      const k = kept(c.spark, room(c));
+      c.wonder.style.transform = `translate(${(c.x + c.w * 0.72 + c.spark.x * k).toFixed(1)}px, ${(c.y + c.h * 0.28 + c.spark.y * k).toFixed(1)}px)`;
     }
 
     for (const cb of listeners) cb(s);
@@ -1036,6 +1152,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       c.y = y - c.h / 2;
       c.speed = 0;
     };
+  if (import.meta.env.DEV) (window as unknown as { __breeze: unknown }).__breeze = { get list() { return clouds; }, room, kept, drawLive };
+  mountBreeze(canvas);
   let resizeT = 0;
   window.addEventListener('resize', () => {
     clearTimeout(resizeT);
