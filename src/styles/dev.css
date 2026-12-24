@@ -29,3 +29,12 @@
 .dev-sky[hidden] { display: none; }
 /* just the sky. : the preview panels step aside too */
 :root[data-sky-only] .dev-note { opacity: 0; pointer-events: none; }
+/* the day's words, one by one (dev-words.ts) */
+.dev-words { max-width: 236px; font-family: var(--font-thai); font-size: 11px; background: rgb(10 14 30 / 0.72); color: #fff; }
+.dev-words p { margin: 0; font-size: 13px; }
+.dev-words input { width: 92px; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 5px; background: none; color: #fff; font: inherit; color-scheme: dark; }
+.dev-words input[type='time'] { width: 70px; }
+.dev-table { position: fixed; inset: 5vh auto 5vh 50%; transform: translateX(-50%); z-index: 60; overflow: auto; padding: 14px; border-radius: 12px; background: rgb(10 14 30 / 0.94); color: #fff; font: 12px var(--font-thai); }
+.dev-table table { border-collapse: collapse; margin-top: 8px; }
+.dev-table th, .dev-table td { padding: 2px 8px; text-align: center; font-weight: 400; white-space: nowrap; }
+.dev-table button { padding: 2px 8px; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 5px; background: none; color: #fff; font: inherit; cursor: pointer; }

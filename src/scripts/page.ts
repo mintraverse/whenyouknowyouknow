@@ -2,7 +2,7 @@
  * Everything around the sky: phase lines, ink colour, the time slider,
  * hidden wonders, Smile Bloom.
  */
-import { christmas, cloudOnly, giftDay, missionDay, moonLines, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
+import { christmas, cloudOnly, giftDay, missionDay, moonLines, nameCloud, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
 import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isGiftDay, isMissionDay, isNewYearDay } from './nights';
 
 // ───────── local preview only (never in the built site): pretend it's another night ─────────
@@ -18,6 +18,7 @@ import { isSecretMinute, starAt } from './constellations';
 import { note as liveNote, type Note } from '../data/note';
 import { isNoteActive, mountNote, setReadId } from './note';
 import { DAILY, paletteOf, thaiDay, type PaletteId } from './daily';
+import { codeOf, wordsDay } from './words';
 import { breeze } from './breeze';
 import { mountSkyOnly } from './skyonly';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
@@ -96,14 +97,23 @@ function setFindable(el: HTMLElement, a: number, from = 0.35) {
 // ───────── phase lines: fade in, stay a little, fade out ─────────
 const whisper = $('[data-whisper]')!;
 let littleNote: { isOpen: () => boolean; close: (quick?: boolean) => void } | null = null; // A Little Note, when there is one
-let shownPhase = '';
+let shownWords = ''; // which words were said last: the day they belong to, and the phase
 let whisperT: number[] = [];
 
 const phaseAt = (h: number) => {
   let p = phases[phases.length - 1];
-  for (const ph of phases) if (h >= ph.from) p = ph;
+  for (const ph of phases) if (h + 1e-6 >= ph.from) p = ph; // (a hair early: the dial's sums can land just under the hour)
   return p;
 };
+// local preview only (dev-words.ts): a pretend date, and one set held whatever the day
+let devShift = 0;
+let devWord: string | null = null;
+/** the day's two lines for a phase */
+function wordsOf(p: (typeof phases)[number], day: number) {
+  let code = codeOf(p.code, p.sets.map(([c]) => c), day);
+  if (import.meta.env.DEV && devWord?.startsWith(p.code)) code = devWord;
+  return p.sets.find(([c]) => c === code)!.slice(1);
+}
 
 function clearWhisper() {
   whisperT.forEach(clearTimeout);
@@ -477,7 +487,8 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       if (/^[\x00-\x7f]*$/.test(text)) p.lang = 'en'; // English wonder lines get an English voice
       // Thai can break inside a word; only let lines break at the spaces between phrases
       // (a `|` in lines.ts is an invisible place to wrap)
-      text.replace(/ ๆ/g, '\u00a0ๆ').split(' ').forEach((group, i) => {
+      // (and the day's words, and the name's, never leave a :) or a short ending alone on a line)
+      (kind === 'phase' || kind === 'name' ? text.replace(/ :\)/g, '\u00a0:)').replace(/ๆ (เลย|ค่ะ|นะคะ|กัน)(?=$|\|)/, 'ๆ\u00a0$1') : text).replace(/ ๆ/g, '\u00a0ๆ').split(' ').forEach((group, i) => {
         if (i) p.append(' ');
         group.split('|').forEach((part, j) => {
           if (j) p.append(document.createElement('wbr'));
@@ -509,9 +520,9 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       star.innerHTML = '<path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z"/>';
       ps[ps.length - 1].append('\u00a0', star);
     }
-    // the name's secret ends on a little cloud: part of the line, it rises and fades with the words. It floats a little,
+    // RESTING (nameCloud in lines.ts): the name's secret ends on a little cloud: part of the line, it rises and fades with the words. It floats a little,
     // and two tiny sparkles twinkle by it, like the ones on the clouds in the sky
-    if (kind === 'name' && ps.length) {
+    if (nameCloud && kind === 'name' && ps.length) {
       const cloud = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       cloud.setAttribute('class', 'name-cloud');
       cloud.setAttribute('viewBox', '0 0 28 18');
@@ -616,7 +627,7 @@ const greeting = () =>
 let giftSeen = false; // the gift has been there (opened, or skipped by moving the sun): only its words are left
 let greetSaid = false; // once a visit; after it, moving the sun brings no other words that day
 
-function maybeSayPhase(h: number, force = false) {
+function maybeSayPhase(force = false) {
   const greet = greeting();
   if (greet) {
     if (greetSaid) return;
@@ -628,11 +639,16 @@ function maybeSayPhase(h: number, force = false) {
     openGreeting(greet);
     return;
   }
-  const p = phaseAt(h);
-  if (!force && p.id === shownPhase) return;
-  shownPhase = p.id;
+  // the dial chooses the time of day, the device's own clock the day: the same phase on the same day, the same words.
+  // (one reading of the clock for both, so 05:00 can never fall between them)
+  const now = new Date();
+  const p = phaseAt(clock.hour(now));
+  const day = wordsDay(import.meta.env.DEV ? new Date(now.getTime() + devShift) : now);
+  const key = `${day} ${p.id}`;
+  if (!force && key === shownWords) return;
+  shownWords = key;
   if (skyOnly?.on && !force) return; // the hours go by quietly while there's only the sky
-  say(p.lines, 'phase');
+  say(wordsOf(p, day), 'phase');
 }
 
 // on every visit a smile fades in and out slowly first, then the first lines come
@@ -766,7 +782,7 @@ function firstWords() {
   helloT = [];
   const greet = greeting();
   if (greet) openGreeting(greet);
-  else maybeSayPhase(clock.hour(), true);
+  else maybeSayPhase(true);
 }
 
 // ───────── hidden wonders ─────────
@@ -1550,7 +1566,7 @@ dial.addEventListener('input', () => {
   placeDial(clock.hour());
   clearTimeout(settleT);
   if (helloT.length) helloDone(); // moving the sun skips the hello
-  settleT = window.setTimeout(() => maybeSayPhase(clock.hour()), 650);
+  settleT = window.setTimeout(() => maybeSayPhase(), 650);
 });
 dial.addEventListener('change', () => { dragging = false; });
 dial.addEventListener('pointerup', () => { dragging = false; });
@@ -1568,7 +1584,7 @@ nowBtn.addEventListener('click', () => {
     void orb.offsetWidth;
     orb.classList.add('is-shaking');
   }
-  maybeSayPhase(clock.hour());
+  maybeSayPhase();
   dial.focus({ preventScroll: true });
 });
 
@@ -1581,7 +1597,7 @@ onSky((s) => {
     lastTick = now;
     placeDial(s.hour);
     paintRegions(s.hour);
-    if (!dragging && !helloT.length) maybeSayPhase(s.hour); // wait for the hello smile first
+    if (!dragging && !helloT.length) maybeSayPhase(); // wait for the hello smile first
     // Lyra's two minutes: decided only when the dial is let go (never mid-drag, never every frame)
     if (!dragging) constellations.midnight(isSecretMinute(s.hour * 60));
   }
@@ -1841,7 +1857,7 @@ if (import.meta.env.DEV) void import('../styles/dev.css');
 if (import.meta.env.DEV && devQ) {
   document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky') || devQ.has('pal'));
 }
-if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off') {
+if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('words')) {
   const NAMES: Record<PaletteId, string> = {
     original: 'Original', peach: 'Peach Sorbet', lavender: 'Lavender Haze', aqua: 'Aqua Dream', candy: 'Cotton Candy', golden: 'Golden Hour',
   };
@@ -1907,7 +1923,31 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off') {
   document.body.append(panel);
 }
 
-if (devQ) {
+// local preview: ?words (or ?words=M01) reads any set, on any day, without waiting for it
+if (import.meta.env.DEV && devQ?.has('words')) {
+  void import('./dev-words').then(({ mountDevWords }) => mountDevWords({
+    word: devQ.get('words'),
+    date: devQ.get('date'),
+    at: devQ.get('at'),
+    /** as if it were this moment, holding one set (or none: the day's own) */
+    set(when, code) {
+      devShift = when.getTime() - Date.now();
+      devWord = code;
+      forceDay(`${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`);
+      clock.pretendNow(when.getHours() * 60 + when.getMinutes());
+      placeDial(clock.hour());
+    },
+    play() {
+      if (helloT.length) helloDone();
+      greetSaid = false;
+      shownWords = '';
+      if (greeting()) say([], 'phase'); // (clears the way; the greeting follows on the next tick)
+      else maybeSayPhase(true);
+    },
+  }));
+}
+
+if (devQ && !devQ.has('words')) {
   const at = devQ.get('at');
   if (at && /^\d{1,2}:\d{2}$/.test(at)) {
     const [hh, mm] = at.split(':').map(Number);

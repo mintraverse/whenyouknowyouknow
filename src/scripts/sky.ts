@@ -155,8 +155,7 @@ let offsetMin = 0;
 let homeMin = 0; // where "now" is: 0, except in the local preview (?at=…), which treats that time as now
 export const clock = {
   /** hour of day, decimal, in the visitor's own time zone */
-  hour(): number {
-    const d = new Date();
+  hour(d = new Date()): number {
     const m = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 + offsetMin;
     return (((m % 1440) + 1440) % 1440) / 60;
   },
