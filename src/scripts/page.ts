@@ -583,9 +583,19 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
     const icon$ = ps.length ? ps[ps.length - 1].querySelector<SVGSVGElement>('.greet-tree, .greet-fw, .greet-ss') : null;
     if (kind === 'greet' && intro && icon$ && !reduced()) {
       ps.forEach((p) => p.classList.add('is-intro'));
-      const r = icon$.getBoundingClientRect();
-      const wb = whisper.getBoundingClientRect(); // the whole screen on desktop, left of the dial on phones
-      icon$.style.setProperty('--slide', `${(wb.left + wb.width / 2 - (r.left + r.width / 2)).toFixed(1)}px`);
+      let slide = 0;
+      const centre = () => {
+        const r = icon$.getBoundingClientRect();
+        const wb = whisper.getBoundingClientRect(); // the whole screen on desktop, left of the dial on phones
+        slide += wb.left + wb.width / 2 - (r.left + r.width / 2);
+        icon$.style.setProperty('--slide', `${slide.toFixed(1)}px`);
+      };
+      centre();
+      // on a slow connection the handwriting can arrive after this: the (still unseen) words change width and would carry
+      // the drawing off the middle. Centred again in the same frame, until it slides into its place
+      const keep = new ResizeObserver(centre);
+      [whisper, ...ps].forEach((el) => keep.observe(el));
+      icon$.addEventListener('animationstart', (e) => { if (e.animationName === 'greet-slide') keep.disconnect(); });
       if (icon === 'tree') xmasStars(icon$);
     }
     // phase lines and the name's secret come one line at a time; the wish's second line follows 700 ms behind
