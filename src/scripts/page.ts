@@ -21,6 +21,7 @@ import { isNoteActive, mountNote, setReadId } from './note';
 import { DAILY, paletteOf, thaiDay, type PaletteId } from './daily';
 import { codeOf, wordsDay } from './words';
 import { breeze } from './breeze';
+import { mountFavicon } from './favicon';
 import { mountSkyOnly } from './skyonly';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
 import { clock, cloudClear, constellations, cornerLine, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
@@ -40,6 +41,7 @@ const starWonders = $$<HTMLElement>('[data-wonder="star"]');
 
 if (import.meta.env.DEV && DAILY.includes(devQ?.get('pal') as PaletteId)) holdPalette(devQ!.get('pal') as PaletteId);
 mountSky(canvas, cloudWonders);
+mountFavicon();
 
 // ───────── ink: dark text on a bright sky, light text after dusk ─────────
 const CREAM: RGB = [245, 239, 227];

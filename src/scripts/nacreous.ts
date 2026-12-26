@@ -14,7 +14,7 @@
  * other clouds have gone grey). A cloud here is a few thin sheets lying over one another; its look was chosen by Mintra
  * ("A Little Glimpse of Pearl"): leave its numbers, and the order in which the dice are thrown, alone.
  */
-import { thaiDay } from './daily';
+import { isFirstDay, thaiDay } from './daily';
 import { pretendDay } from './nights';
 import type { RGB, SkyState } from './sky';
 import { skyTime } from './timeline';
@@ -332,8 +332,6 @@ function createPearl(seed: number) {
 }
 
 // ───────── the day ─────────
-/** is this day (a day number, daily.ts) a 1 January? */
-const isFirstDay = (day: number) => { const d = new Date(day * 86400000); return d.getUTCMonth() === 0 && d.getUTCDate() === 1; };
 const MELT = 90000; // ms: where it's light as the day turns in Thailand (abroad), they come and go as slowly as the palettes
 const REST = 120000; // ms of night before their pictures are let go
 

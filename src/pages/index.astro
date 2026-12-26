@@ -61,7 +61,8 @@ const stars = [0, 1, 2, 3];
     <meta name="theme-color" content="#0C142C" />
     <title>a little sky · for you</title>
     <meta name="description" content="a little sky." />
-    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+    <!-- (on 1 January its cloud is another one: favicon.ts) -->
+    {[16, 32, 48, 192].map((z) => <link rel="icon" type="image/png" sizes={`${z}x${z}`} href={`${base}/icons/sky-everyday-${z}.png`} data-sky-icon />)}
   </head>
   <body>
     <main class="room">

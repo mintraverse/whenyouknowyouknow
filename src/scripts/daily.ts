@@ -17,6 +17,8 @@ const SEED = 1224;
 
 /** the day in Thailand, as a day number (UTC+7 all year: no summer time) */
 export const thaiDay = (ms = Date.now()) => Math.floor((ms + 7 * 3600000) / DAY);
+/** is this day a 1 January? */
+export const isFirstDay = (day: number) => { const d = new Date(day * DAY); return d.getUTCMonth() === 0 && d.getUTCDate() === 1; };
 
 /** a small, well-known random generator (mulberry32): the same numbers in every browser */
 let state = SEED;
