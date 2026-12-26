@@ -4,9 +4,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Astro always writes <!DOCTYPE html> first. The page's opening comment
- * (index.astro, right above <!doctype html>) belongs above it, so after
- * the build move that comment to line 1 of index.html.
+ * Astro always writes <!DOCTYPE html> first. The page's opening comments
+ * (index.astro, right above <!doctype html>) belong above it, so after
+ * the build move them to the top of index.html, a blank line between.
  */
 const noteFirst = {
   name: 'note-first',
@@ -15,8 +15,9 @@ const noteFirst = {
     'astro:build:done': async ({ dir }) => {
       const file = fileURLToPath(new URL('index.html', dir));
       const html = await readFile(file, 'utf8');
-      const moved = html.replace(/^<!DOCTYPE html>(<!--[\s\S]*?-->)/i, '$1\n<!DOCTYPE html>\n');
-      if (moved === html) throw new Error('note-first: opening comment not found after <!DOCTYPE html>');
+      const moved = html.replace(/^<!DOCTYPE html>((?:\s*<!--[\s\S]*?-->)+)\s*/i, (_, notes) =>
+        `${notes.match(/<!--[\s\S]*?-->/g).join('\n\n')}\n<!DOCTYPE html>\n`);
+      if (moved === html) throw new Error('note-first: opening comments not found after <!DOCTYPE html>');
       await writeFile(file, moved);
     },
   },
