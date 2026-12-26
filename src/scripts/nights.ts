@@ -30,6 +30,8 @@ const today = () => {
 };
 let forcedDay: string | null = null; // local preview only (?day=12-25)
 export const forceDay = (mmdd: string | null) => { forcedDay = mmdd; };
+/** local preview only: the pretended date, as a day number (daily.ts) */
+export const pretendDay = () => (forcedDay ? Date.UTC(new Date().getFullYear() + 1, Number(forcedDay.slice(0, 2)) - 1, Number(forcedDay.slice(3))) / 86400000 : null);
 export const isChristmasDay = () => (forcedDay ?? today()) === '12-25';
 export const isNewYearDay = () => (forcedDay ?? today()) === '01-01';
 /** 29, 30, 31 Dec (calendar date): one, two, three little stars around the hello smile. A countdown without a number:

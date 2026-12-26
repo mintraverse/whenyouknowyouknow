@@ -8,6 +8,7 @@
 import { breeze, drift, gusts, kept, mountBreeze, PAD, push, reach, settle, type Drift } from './breeze';
 import { createConstellations } from './constellations';
 import { paletteOf, thaiDay, type PaletteId } from './daily';
+import { createFirstLight } from './nacreous';
 import { forceEvening, isFullMoonNight, isMissionDay, isSpecialNight } from './nights';
 import { moonSky } from './moonlight';
 import { recolour } from './palettes';
@@ -234,6 +235,9 @@ let catchShoot: (x: number, y: number, peek?: boolean) => { x: number; y: number
 export const shootingStarAt = (x: number, y: number) => catchShoot(x, y);
 /** is there one here? (it isn't caught) */
 export const shootingStarNear = (x: number, y: number) => !!catchShoot(x, y, true);
+
+/** the line in the corner: the clouds of 1 January (nacreous.ts) grow a little thinner behind it, so it stays easy to read */
+export const cornerLine = { x: 0, y: 0, rx: 0, ry: 0, target: 0, a: 0 };
 
 /** The Quiet Moment (quiet.ts): now and then, by itself, a little sunlight by day or a golden lining at sunset */
 export let quiet: Quiet;
@@ -812,9 +816,11 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     ctx.fillRect(0, 0, W, H);
   }
 
+  const firstLight = createFirstLight();
   let lastFrame = 0;
   function frame(now: number, dt: number) {
-    followDay(dt, now - lastFrame > 3000); // no frames for a while: the page was in the background
+    const away = now - lastFrame > 3000; // no frames for a while: the page was in the background
+    followDay(dt, away);
     lastFrame = now;
     const s = skyAt(clock.hour());
     const still = reduced();
@@ -1027,6 +1033,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
 
     rainbow(s);
     sun(s);
+    firstLight(ctx, s, { W, H, dt, still, clear: cloudClear, line: cornerLine, weather: weatherWant }, away); // 1 January, far behind every other cloud
 
     // clouds: white shapes on their own layer, tinted top → underside, then laid over the sky
     stepClouds(dt);

@@ -23,7 +23,7 @@ import { codeOf, wordsDay } from './words';
 import { breeze } from './breeze';
 import { mountSkyOnly } from './skyonly';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
-import { clock, cloudClear, constellations, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
+import { clock, cloudClear, constellations, cornerLine, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
@@ -571,20 +571,27 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
     if (kind === 'greet' && ps.length && icon === 'fireworks') {
       const fw = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       fw.setAttribute('class', 'greet-fw');
-      fw.setAttribute('viewBox', '0 0 20 20');
+      fw.setAttribute('viewBox', '-100 -100 400 400'); // (room around it for everything that moves: see .greet-fw. Ten units to the pixel: a browser may keep a moving part as a picture of its drawn size, and at one to the pixel its rays came out thick and soft. Mintra, 2026-12-27)
       fw.setAttribute('aria-hidden', 'true');
+      // a soft round light behind each burst and star: a gradient, for a filter hops about on an iPhone, and a pale line shows its edge
+      const id = `fw${Math.random().toString(36).slice(2, 7)}`;
+      const light = (name: string) => `<radialGradient id="${id}${name}" class="greet-fw__light greet-fw__light--${name}"><stop offset="0" stop-opacity=".34"/><stop offset=".35" stop-opacity=".2"/><stop offset=".7" stop-opacity=".06"/><stop offset="1" stop-opacity="0"/></radialGradient>`;
+      const glow = (name: string, x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}" stroke="none" fill="url(#${id}${name})"/>`;
       fw.innerHTML =
-        '<circle class="greet-fw__core" cx="12.5" cy="7.5" r="1.1"/>' +
-        '<g class="greet-fw__big"><path pathLength="1" d="M12.50 5.30L12.50 1.50"/><path pathLength="1" d="M14.06 5.94L16.74 3.26"/><path pathLength="1" d="M14.70 7.50L18.50 7.50"/><path pathLength="1" d="M14.06 9.06L16.74 11.74"/><path pathLength="1" d="M12.50 9.70L12.50 13.50"/><path pathLength="1" d="M10.94 9.06L8.26 11.74"/><path pathLength="1" d="M10.30 7.50L6.50 7.50"/><path pathLength="1" d="M10.94 5.94L8.26 3.26"/></g>' +
-        '<g class="greet-fw__small"><path pathLength="1" d="M5.55 13.05L6.70 11.06"/><path pathLength="1" d="M6.10 14.00L8.40 14.00"/><path pathLength="1" d="M5.55 14.95L6.70 16.94"/><path pathLength="1" d="M4.45 14.95L3.30 16.94"/><path pathLength="1" d="M3.90 14.00L1.60 14.00"/><path pathLength="1" d="M4.45 13.05L3.30 11.06"/></g>' +
-        '<path class="greet-fw__spark" d="M17.6 14.60Q17.95 15.85 19.20 16.2Q17.95 16.55 17.6 17.80Q17.25 16.55 16.00 16.2Q17.25 15.85 17.6 14.60Z"/><path class="greet-fw__spark greet-fw__spark--b" d="M3.4 3.35Q3.67 4.32 4.65 4.6Q3.67 4.88 3.4 5.85Q3.12 4.88 2.15 4.6Q3.12 4.32 3.4 3.35Z"/>';
+        // (each ray lies along its own x axis and grows from its inner end. Not drawn with a dash, as the tree is: on an
+        // iPhone the rays never came, only dots at their tips. Mintra, 2026-12-26)
+        `<defs>${light('mint') + light('small') + light('champ')}</defs>` +
+        '<circle class="greet-fw__core" cx="125" cy="75" r="11"/>' +
+        `<g class="greet-fw__big">${glow('mint', 125, 75, 90) + '<g transform="translate(125 53) rotate(-90)"><path d="M0 0H38"/></g><g transform="translate(140.6 59.4) rotate(-45)"><path d="M0 0H37.9"/></g><g transform="translate(147 75) rotate(0)"><path d="M0 0H38"/></g><g transform="translate(140.6 90.6) rotate(45)"><path d="M0 0H37.9"/></g><g transform="translate(125 97) rotate(90)"><path d="M0 0H38"/></g><g transform="translate(109.4 90.6) rotate(135)"><path d="M0 0H37.9"/></g><g transform="translate(103 75) rotate(180)"><path d="M0 0H38"/></g><g transform="translate(109.4 59.4) rotate(-135)"><path d="M0 0H37.9"/></g>'}</g>` +
+        `<g class="greet-fw__small">${glow('small', 50, 140, 60) + '<g transform="translate(55.5 130.5) rotate(-60)"><path d="M0 0H23"/></g><g transform="translate(61 140) rotate(0)"><path d="M0 0H23"/></g><g transform="translate(55.5 149.5) rotate(60)"><path d="M0 0H23"/></g><g transform="translate(44.5 149.5) rotate(120)"><path d="M0 0H23"/></g><g transform="translate(39 140) rotate(180)"><path d="M0 0H23"/></g><g transform="translate(44.5 130.5) rotate(-120)"><path d="M0 0H23"/></g>'}</g>` +
+        '<path class="greet-fw__spark" d="M176 146Q179.5 158.5 192 162Q179.5 165.5 176 178Q172.5 165.5 160 162Q172.5 158.5 176 146Z"/><path class="greet-fw__spark greet-fw__spark--b" d="M34 33.5Q36.7 43.2 46.5 46Q36.7 48.8 34 58.5Q31.2 48.8 21.5 46Q31.2 43.2 34 33.5Z"/>';
       fw.style.setProperty('--fw-big', `${rand(12, 18).toFixed(1)}s`);
       fw.style.setProperty('--fw-small', `${rand(12, 18).toFixed(1)}s`);
       // the three little stars that gathered around the hello smile on 29–31 Dec, in the same triangle: each one
       // draws in to a point of light where its own part of the fireworks is, and that part opens from it (CSS: .greet-ny)
       if (intro) {
-        const star = (name: string, x: number, y: number, r: number) => `<g class="greet-ny greet-ny--${name}"><path d="${spark4(x, y, r)}"/></g>`;
-        fw.insertAdjacentHTML('beforeend', star('mint', 12.5, 7.5, 3.5) + star('small', 5, 14, 2.75) + star('champ', 17.6, 16.2, 2.2));
+        const star = (name: string, x: number, y: number, r: number) => `<g class="greet-ny greet-ny--${name}">${glow(name, x, y, r * 1.5)}<path d="${spark4(x, y, r)}"/></g>`;
+        fw.insertAdjacentHTML('beforeend', star('mint', 125, 75, 35) + star('small', 50, 140, 27.5) + star('champ', 176, 162, 22));
         ps.forEach((p) => p.classList.add('has-stars'));
         if (!reduced()) ps[0].classList.add('line--year'); // only a lead-in, under the fireworks
       }
@@ -1435,6 +1442,14 @@ function paintRegions(hour: number) {
   // the little tag, top left
   const tagBg = box(tagEl);
   const tagSide = pick('tag', tagBg, SOFT);
+  const line = tagEl?.getBoundingClientRect();
+  if (line?.width) {
+    cornerLine.x = line.left + line.width / 2;
+    cornerLine.y = line.top + line.height / 2;
+    cornerLine.rx = line.width / 2 + 90;
+    cornerLine.ry = line.height / 2 + 52;
+  }
+  cornerLine.target = line?.width && !skyOnly?.on ? 0.66 : 0; // (just the sky: nothing to read up there)
   inkOn(tagEl, tagSide, SOFT);
   if (VERSION_B && tagSide === 'dark') inkB(tagEl, tagBg);
   else offB(tagEl);
@@ -1974,6 +1989,8 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
       if (pal === 'daily') holdPalette(null);
     },
   }));
+  // the clouds of 1 January (dev-nacre.ts). ?day=01-01 (as on the day), ?nacre=on|off, ?light=dusk|dawn, ?nacreseed=3
+  void import('./dev-nacre').then(({ mountNacre }) => mountNacre({ q: devQ, row, keep, dial() { placeDial(clock.hour()); } }));
   const speed = wx.add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
   // a little breeze (breeze.ts): brush the mouse, or a finger, across the clouds
   choose('breeze', [['on', 'on'], ['off', 'off']], () => (breeze.on ? 'on' : 'off'), (k) => { breeze.on = k === 'on'; keep('breeze', k); });
