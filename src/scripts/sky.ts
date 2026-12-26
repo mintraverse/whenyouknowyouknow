@@ -11,6 +11,7 @@ import { paletteOf, thaiDay, type PaletteId } from './daily';
 import { forceEvening, isFullMoonNight, isMissionDay, isSpecialNight } from './nights';
 import { moonSky } from './moonlight';
 import { recolour } from './palettes';
+import { createQuiet, type Quiet, type QuietEnv } from './quiet';
 import { drawDeep, makeDeepSky, quietDepth, type DeepSky } from './deep';
 
 // ───────── palette by hour ─────────
@@ -224,6 +225,9 @@ let catchShoot: (x: number, y: number, peek?: boolean) => { x: number; y: number
 export const shootingStarAt = (x: number, y: number) => catchShoot(x, y);
 /** is there one here? (it isn't caught) */
 export const shootingStarNear = (x: number, y: number) => !!catchShoot(x, y, true);
+
+/** The Quiet Moment (quiet.ts): now and then, by itself, a little sunlight by day or a golden lining at sunset */
+export let quiet: Quiet;
 
 // ───────── canvas ─────────
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1017,6 +1021,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     const day = smooth(Math.min(1, Math.max(0, (s.cA - 0.45) / 0.25)));
     const there = (c: Cloud) => lerp(c.extra ? 0 : 1, c.a, day);
     if (!still) stirClouds(dt, there, s.cA > 0.05);
+    const light: QuietEnv = { W, H, s, clouds, there: there as QuietEnv['there'], still };
+    quiet.step(dt, light);
     if (s.cA > 0.01) {
       lctx.globalCompositeOperation = 'source-over';
       lctx.clearRect(0, 0, W, H);
@@ -1059,6 +1065,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         lctx.fillStyle = rg;
         lctx.fillRect(0, 0, W, H);
       }
+      quiet.over(lctx, light);
       // thin the clouds softly where the white smile sits (version B by day); a wide feather so no edge shows
       cloudClear.a += (cloudClear.target - cloudClear.a) * Math.min(1, dt / 900);
       if (cloudClear.a > 0.005 && cloudClear.rx > 0) {
@@ -1077,6 +1084,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         lctx.fillRect(-k.ry, -k.ry, k.ry * 2, k.ry * 2);
         lctx.restore();
       }
+      quiet.under(ctx, light);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = s.cA;
@@ -1122,6 +1130,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     build();
     Math.random = random;
   } else build();
+  quiet = createQuiet(seed);
   // local preview only: window.__frame(ms) draws one frame now, as if ms had passed (to measure without waiting)
   if (import.meta.env.DEV) (window as unknown as { __frame: (ms: number) => void }).__frame = (ms) => frame(performance.now(), ms);
   // local preview only: how much of the sky the clouds cover (0…1, the mean of their opacity), and each one's presence

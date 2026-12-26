@@ -23,7 +23,7 @@ import { codeOf, wordsDay } from './words';
 import { breeze } from './breeze';
 import { mountSkyOnly } from './skyonly';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
-import { clock, cloudClear, constellations, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
+import { clock, cloudClear, constellations, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
@@ -1941,7 +1941,7 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
     keep('pal', k === 'daily' ? null : k);
   });
   let at = devQ.get('at');
-  const hours = choose('time', ['06:00', '08:00', '12:00', '16:00', '17:50', '18:30', '21:30'].map((t): [string, string] => [t, t]), () => at, (k) => {
+  const hours = choose('time', ['06:00', '08:00', '12:00', '15:00', '16:30', '17:50', '18:30', '21:30'].map((t): [string, string] => [t, t]), () => at, (k) => {
     at = k;
     const [hh, mm] = k.split(':').map(Number);
     if (helloT.length) helloDone();
@@ -1959,6 +1959,25 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
   const speed = wx.add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
   // a little breeze (breeze.ts): brush the mouse, or a finger, across the clouds
   choose('breeze', [['on', 'on'], ['off', 'off']], () => (breeze.on ? 'on' : 'off'), (k) => { breeze.on = k === 'on'; keep('breeze', k); });
+  // The Quiet Moment (quiet.ts): on or off, and one now / the same again / its best moment kept still.
+  // ?quiet=off, ?moment=now|best (starts one as the page opens)
+  const light = quiet.dev!;
+  (window as unknown as { __quiet: unknown }).__quiet = light;
+  light.on = devQ.get('quiet') !== 'off';
+  choose('quiet', [['on', 'on'], ['off', 'off']], () => (light.on ? 'on' : 'off'), (k) => { light.on = k === 'on'; keep('quiet', k); });
+  const play = row('moment');
+  const tell = (b: HTMLButtonElement, ok: boolean) => {
+    best.classList.toggle('is-on', light.held);
+    if (ok) return;
+    const was = b.textContent;
+    b.textContent = 'no cloud for it';
+    window.setTimeout(() => { b.textContent = was; }, 1500);
+  };
+  const go = play('now', () => tell(go, light.start()));
+  const again = play('again ↻', () => tell(again, light.again()));
+  const best = play('hold best', () => tell(best, light.keep(!light.held)));
+  const moment = devQ.get('moment');
+  if (moment === 'now' || moment === 'best') window.setTimeout(() => { if (moment === 'now') tell(go, light.start()); else tell(best, light.keep(true)); }, 400);
   // 1 Jan plays again where it is; any other day the page starts over
   const replay = () => {
     if (!isNewYearDay()) { location.reload(); return; }
@@ -1971,6 +1990,7 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
   const locked = !!Number(devQ.get('seed'));
   more(locked ? 'same clouds: on' : 'same clouds: off', () => { keep('seed', locked ? null : '7'); location.reload(); }).classList.toggle('is-on', locked);
   more('hide (H)', () => { panel.hidden = true; });
+  if (devQ.get('panel') === 'hide') panel.hidden = true; // (there, but out of the way: H brings it back)
   document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey) panel.hidden = !panel.hidden; });
   document.body.append(panel);
 }
