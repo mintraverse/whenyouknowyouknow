@@ -24,7 +24,7 @@
 .dev-note button.is-on { background: rgb(242 198 182 / 0.35); }
 .dev-wx { top: 72%; flex-wrap: wrap; max-width: 46vw; }
 .dev-wx.is-away { display: none; }
-.dev-sky { top: auto; bottom: 8px; flex-direction: column; max-width: 210px; color: rgb(255 255 255 / 0.6); }
+.dev-sky { top: auto; bottom: 8px; flex-direction: column; max-width: 300px; color: rgb(255 255 255 / 0.6); }
 .dev-sky > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .dev-sky[hidden] { display: none; }
 /* just the sky. : the preview panels step aside too */
@@ -38,3 +38,15 @@
 .dev-table table { border-collapse: collapse; margin-top: 8px; }
 .dev-table th, .dev-table td { padding: 2px 8px; text-align: center; font-weight: 400; white-space: nowrap; }
 .dev-table button { padding: 2px 8px; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 5px; background: none; color: #fff; font: inherit; cursor: pointer; }
+/* the cloud timeline (dev-clouds.ts) */
+.dev-sky { max-width: 360px; bottom: 52px; }
+.dev-clouds { white-space: pre-line; color: #fff; line-height: 1.5; }
+.dev-sky input { border: 1px solid rgb(255 255 255 / 0.25); border-radius: 5px; background: none; color: #fff; font: inherit; color-scheme: dark; }
+.dev-days { width: min(1100px, 94vw); }
+.dev-day { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.dev-day b { flex: 0 0 104px; font-weight: 400; }
+.dev-day > div { position: relative; flex: 1; height: 26px; }
+.dev-day button { position: absolute; top: 0; height: 100%; overflow: hidden; padding: 0 4px; border: 0; border-radius: 4px; color: #14203a; font-size: 10px; text-align: left; white-space: nowrap; }
+.dev-day .dev-turn { width: 8px; margin-left: -4px; padding: 0; background: #14203a; }
+.dev-key { margin-right: 6px; padding: 2px 8px; border-radius: 4px; color: #14203a; }
+.dev-sky.is-small > div:not(:has(.dev-keep)):not(.dev-keep) { display: none; }

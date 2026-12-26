@@ -11,10 +11,13 @@
  * nothing about just the sky. (skyonly.ts), so it's the same sky, light for light, with the page or without it.
  */
 import { kept, PAD, reach, type Drift } from './breeze';
+import { lay } from './sheet';
 import type { RGB, SkyState } from './sky';
 
 interface PuffLike extends Drift { px: number; py: number; r: number; a: number; sx: number; bite: boolean }
-interface CloudLike { puffs: PuffLike[]; sprite: HTMLCanvasElement; x: number; y: number; w: number; h: number; speed: number; awake?: boolean; live?: { c: HTMLCanvasElement } }
+interface CloudLike { puffs: PuffLike[]; sprite: HTMLCanvasElement; x: number; y: number; w: number; h: number; speed: number; awake?: boolean; live?: { c: HTMLCanvasElement };
+  /** a group of another kind (formations.ts): how thick it is, small, and how well each light suits it */
+  form?: { map?: HTMLCanvasElement; suit: Record<Kind, number> } }
 export interface QuietEnv { W: number; H: number; s: SkyState; clouds: CloudLike[]; there: (c: CloudLike) => number; still: boolean }
 type Kind = 'rays' | 'lining';
 
@@ -103,11 +106,11 @@ export function createQuiet(seedFrom = 0) {
   /** how well a cloud would carry it now, and until it's over (0 = not at all) */
   function suits(e: QuietEnv, c: CloudLike, kind: Kind) {
     const { W, H } = e;
-    const there = e.there(c);
+    const there = e.there(c) * (c.form ? c.form.suit[kind] : 1);
     if (there < 0.5) return 0;
     const x = c.x + c.w / 2, y = c.y + c.h * 0.6;
     if (x < W * 0.1 || x > W * 0.9 || x + c.speed * 45 > W * 1.02) return 0;
-    const heap = c.h / c.w > 0.3 ? 1 : kind === 'rays' ? 0.35 : 0.3;
+    const heap = c.form || c.h / c.w > 0.3 ? 1 : kind === 'rays' ? 0.35 : 0.3;
     const big = clamp(c.w / Math.min(W * 0.42, 420), 0.3, 1);
     const sun = sunAt(e.s.hour, W, H);
     if (kind === 'rays') {
@@ -240,7 +243,10 @@ export function createQuiet(seedFrom = 0) {
     fit(read, (c.w + PAD * 2) / step, (c.h + PAD * 2) / step);
     const w = read.c.width, h = read.c.height, g = read.g;
     const kx = w / (c.w + PAD * 2), ky = h / (c.h + PAD * 2);
-    for (const p of c.puffs) {
+    if (c.form?.map) {
+      g.setTransform(kx, 0, 0, ky, PAD * kx, PAD * ky);
+      lay(g, c.form.map, 0, 0, c.w, c.h);
+    } else for (const p of c.puffs) {
       const k = awake ? kept(p, reach) : 0;
       g.globalCompositeOperation = p.bite ? 'destination-out' : 'source-over';
       g.setTransform(kx * p.sx, 0, 0, ky, (PAD + p.px + p.x * k) * kx, (PAD + p.py + p.y * k) * ky);
@@ -317,7 +323,7 @@ export function createQuiet(seedFrom = 0) {
       const a = env!.there(o);
       if (a < 0.02) continue;
       g.globalAlpha = Math.min(1, a);
-      for (let n = 0; n < 5; n++) g.drawImage(o.sprite, PAD + o.x - c.x, PAD + o.y - c.y, o.w, o.h);
+      for (let n = 0; n < 5; n++) lay(g, o.sprite, PAD + o.x - c.x, PAD + o.y - c.y, o.w, o.h);
     }
     for (const p of places(env!)) {
       const x = PAD + p.x - c.x, y = PAD + p.y - c.y;

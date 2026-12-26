@@ -1899,7 +1899,7 @@ if (import.meta.env.DEV && devQ?.get('breeze') === 'off') breeze.on = false; // 
 // Everything but the cloud lock changes in place. `hide` puts the panel away, the H key brings it back
 if (import.meta.env.DEV) void import('../styles/dev.css');
 if (import.meta.env.DEV && devQ) {
-  document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky') || devQ.has('pal'));
+  document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky') || devQ.has('pal') || devQ.has('form') || devQ.has('t') || devQ.has('play') || devQ.has('days'));
 }
 if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('words')) {
   const NAMES: Record<PaletteId, string> = {
@@ -1956,6 +1956,24 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
     skyWeather(slow ? undefined : 2500);
     keep('sky', k);
   });
+  // the cloud timeline (dev-clouds.ts). ?form=cirrus… holds one kind, ?t=2026-12-28T14:30 (Thai time), ?play=cirrus-cumulus, ?days
+  void import('./dev-clouds').then(({ mountDevClouds }) => mountDevClouds({
+    q: devQ, row, keep,
+    dial() { placeDial(clock.hour()); },
+    light(minute, day) {
+      if (helloT.length) helloDone();
+      clock.pretendNow(minute);
+      placeDial(clock.hour());
+      at = null; hours.mark();
+      if (pal === 'daily') holdPalette(paletteOf(day));
+    },
+    home() {
+      const d = new Date();
+      clock.pretendNow(d.getHours() * 60 + d.getMinutes());
+      placeDial(clock.hour());
+      if (pal === 'daily') holdPalette(null);
+    },
+  }));
   const speed = wx.add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
   // a little breeze (breeze.ts): brush the mouse, or a finger, across the clouds
   choose('breeze', [['on', 'on'], ['off', 'off']], () => (breeze.on ? 'on' : 'off'), (k) => { breeze.on = k === 'on'; keep('breeze', k); });
