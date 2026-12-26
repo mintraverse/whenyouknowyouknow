@@ -2,7 +2,7 @@
  * Everything around the sky: phase lines, ink colour, the time slider,
  * hidden wonders, Smile Bloom.
  */
-import { christmas, cloudOnly, giftDay, giftWords, missionDay, moonLines, nameCloud, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
+import { christmas, cloudOnly, giftDay, giftWords, missionDay, moonLines, nameCloud, nameSecret, newYear, nudge as NUDGE, phases, songs, treetop, wish, wonders } from '../data/lines';
 import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isGiftDay, isMissionDay, isNewYearDay, newYearStars } from './nights';
 
 // ───────── local preview only (never in the built site): pretend it's another night ─────────
@@ -492,19 +492,33 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       if (/^[\x00-\x7f]*$/.test(text)) p.lang = 'en'; // English wonder lines get an English voice
       // Thai can break inside a word; only let lines break at the spaces between phrases
       // (a `|` in lines.ts is an invisible place to wrap)
-      // (and the day's words, and the name's, never leave a :) or a short ending alone on a line)
-      (kind === 'phase' || kind === 'name' ? text.replace(/ :\)/g, '\u00a0:)').replace(/ๆ (เลย|ค่ะ|นะคะ|กัน)(?=$|\|)/, 'ๆ\u00a0$1') : text).replace(/ ๆ/g, '\u00a0ๆ').split(' ').forEach((group, i) => {
+      // (and the day's words, and the name's, never leave a :), a ♪ or a short ending alone on a line)
+      (kind === 'phase' || kind === 'name' ? text.replace(/ (:\)|♪)/g, '\u00a0$1').replace(/ๆ (เลย|ค่ะ|นะคะ|กัน)(?=$|\|)/, 'ๆ\u00a0$1') : text).replace(/ ๆ/g, '\u00a0ๆ').split(' ').forEach((group, i) => {
         if (i) p.append(' ');
         group.split('|').forEach((part, j) => {
           if (j) p.append(document.createElement('wbr'));
           const span = document.createElement('span');
           span.className = 'phrase';
-          span.textContent = part;
+          span.textContent = part.replace(/♪$/, '');
+          // a ♪ at the end is drawn, so it's the same little note on every device (Anuphan has none); it leans like italics
+          if (part.endsWith('♪')) {
+            const note = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            note.setAttribute('class', 'line-note');
+            note.setAttribute('viewBox', '0 0 13 20');
+            note.setAttribute('aria-hidden', 'true');
+            note.innerHTML =
+              '<ellipse cx="4" cy="17" rx="3.7" ry="2.5" transform="rotate(-18 4 17)"/>' +
+              '<path d="M6.7 16.4V1.1Q6.7.6 7.15.6T7.6 1.1C8.3 3.7 13.2 4.1 12.2 9.6 11.9 6.9 9.9 5.4 7.6 5V16.4Z"/>';
+            span.append(note);
+          }
           p.append(span);
         });
       });
       return p;
     }));
+    // words from a song: its name goes beside them in the page's code, only while they're there (lines.ts)
+    const song = kind === 'phase' ? songs[phases.flatMap((p) => p.sets).find((s) => s[1] === lines[0] && s[2] === lines[1])?.[0] ?? ''] : undefined;
+    if (song) whisper.prepend(document.createComment(`\n  // a song in this sky ♪\n  ${song}\n`));
     whisper.dataset.kind = kind;
     const ps = Array.from(whisper.children) as HTMLElement[];
     // the wish ends on a tiny four-point star, which twinkles in a moment after its line

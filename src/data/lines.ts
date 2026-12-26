@@ -2,11 +2,11 @@
  * All the words on the page. Edit freely: nothing else needs to change.
  *
  * phases  the sky's time of day, by the visitor's own clock (24h, decimal hours).
- *         Each phase has 15 sets of two lines, one set a day (scripts/words.ts picks it).
+ *         Each phase has 15 sets of two lines (sunset 16), one set a day (scripts/words.ts picks it).
  *         The lines fade in one by one, stay a little while, then fade out.
  *         A `|` marks a place a long line may wrap on a small screen (it is never shown).
  *         Lines only ever wrap at a space or a `|`, never in the middle of a Thai word
- *         (and never before a ๆ or a :) ).
+ *         (and never before a ๆ, a :) or a ♪, which is drawn: page.ts).
  * wonders short lines behind the hidden stars (night) and cloud sparkles (day).
  *         One is picked at random; none repeats until all have been seen.
  *         There is no counter on purpose: the sky should always feel like it has more.
@@ -88,6 +88,7 @@ export const phases: Phase[] = [
       ['S15', 'ถ้ากำลังเดินทาง|กลับบ้าน', 'กลับบ้านดี ๆ นะคะคุณ :)'],
       ['S16', 'ท้องฟ้าผืนเดียวกัน', 'พอมองผ่านสายตาคุณ|จะเป็นแบบไหนนะ'],
       ['S17', 'เอาท้องฟ้า|อีกช่วงของวันมาฝากค่ะ', 'เผื่อคุณยังไม่มีเวลา|ได้ออกไปดู'],
+      ['S18', 'เธอจะสบายดีไหม ป่านนี้จะเป็นอย่างไร', 'มีความสุขดีใช่ไหม ฉันเป็นห่วง ♪'],
     ],
   },
   {
@@ -107,7 +108,7 @@ export const phases: Phase[] = [
       ['E11', 'ขอให้รู้ว่ายังมี|ใครบางคนตรงนี้', 'คอยเป็นกำลังใจให้คุณ|อยู่เสมอนะ'],
       ['E12', 'บางครั้งเพลงที่เราชอบ', 'ก็พาเรากลับไป|เจอตัวเองอีกครั้งเนอะ'],
       ['E13', 'เผื่อวันนี้คุณคิดถึงคำนี้', 'เค้ายังอยู่ตรงนี้|เสมอนะคะ :)'],
-      ['E14', 'ยังอยู่ตรงนี้', 'ยังมีเพลงของสองเรา|ที่ทำให้รู้สึกดี :)'],
+      ['E14', 'ยังอยู่ตรงนี้', 'ยังมีเพลงของสองเรา|ที่ทำให้รู้สึกดี ♪'],
       ['E15', 'วันนี้ได้ทาน|ของอร่อย ๆ บ้างมั้ยน้า', 'เติมพลังกายแล้ว มาเติมพลังใจ|ตรงนี้นะคะ'],
       ['E16', 'เค้าไม่ค่อยเก่ง|เรื่องคำพูดเท่าไหร่', 'ขอใช้ท้องฟ้าผืนนี้|พูดแทนนะคะ :)'],
     ],
@@ -207,6 +208,13 @@ export const wish = ['make a wish.', "this one's yours."];
 
 /** behind the name "whenyouknowyouknow" in the tag: tap it, any time. Shown in the middle */
 export const nameSecret = ["i'm glad our skies crossed. :)"];
+/** the sets whose words come from a song. While one is up, its song is written beside it in the page's own code (an HTML
+ *  comment, for whoever looks there; never on the screen): page.ts */
+export const songs: Record<string, string> = {
+  S18: 'Dept - ฟ้ามืดทีไร',
+  E14: 'Tattoo Colour - เพลงของเรา',
+};
+
 /** the little white cloud with two twinkling sparkles, drawn after the name's secret (page.ts; its look: .name-cloud in
  *  base.css). Resting for now (Mintra, 2026-12-25), kept whole for another day: true brings it back */
 export const nameCloud: boolean = false;

@@ -1,14 +1,14 @@
 /**
- * Which words today? One of the 15 sets of each time of day (data/lines.ts), by the visitor's own date: everyone who
+ * Which words today? One of the 15 or 16 sets of each time of day (data/lines.ts), by the visitor's own date: everyone who
  * comes on the same day, at the same time of day, reads the same words. Nothing is stored, asked for or sent.
  *
  * The day of the words runs 05:00–04:59, so one late night keeps the same words on both sides of midnight.
- * Each time of day goes round its 15 sets, every set once a round, each round in a new order. The same set always rests
- * at least 10 whole days, also where two rounds meet: in the next round it may move up 4 places at most.
+ * Each time of day goes round its sets, every set once a round, each round in a new order. The same set always rests
+ * at least 10 whole days, also where two rounds meet: in the next round it may move up 4 places at most (5 of 16).
  * Sets about the same thing (TOGETHER) keep off neighbouring days.
  * Special days say their own greeting instead, so the times of day they fill completely are skipped, not lost.
  *
- * Changing FIRST_DAY, SEED, LATE, REST, TOGETHER or a set's code changes every day's words: leave them alone once this is live.
+ * Changing FIRST_DAY, SEED, LATE, REST, TOGETHER, a set's code or how many there are changes every day's words: leave them alone once this is live.
  * `node scripts/check-daily-words.mjs` prints the days and runs the checks.
  */
 export type PhaseCode = 'M' | 'A' | 'S' | 'E' | 'L';

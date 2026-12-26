@@ -487,6 +487,19 @@ a {
 .phrase {
   white-space: nowrap;
 }
+/* a ♪ at the end of a line: the words' own colour and glow */
+.line-note {
+  display: inline-block;
+  width: 0.52em;
+  height: 0.8em;
+  margin-left: 0.04em;
+  vertical-align: -0.04em;
+  overflow: visible;
+  fill: currentColor;
+  transform: skewX(-14deg);
+  transform-origin: 50% 85%;
+  filter: drop-shadow(0 var(--glow-y, 0px) 5px rgb(var(--glow) / calc(var(--glow-a) * var(--halo-k))));
+}
 /* a word that fades in with a blur (special days) needs room for its glow: Safari cuts the glow at the word's own box,
    which left faint squares behind each word. The padding is cancelled by the margin, so nothing moves */
 .line.is-intro .phrase {

@@ -27,11 +27,12 @@ let ok = true;
 const check = (what, good) => { ok &&= !!good; console.log(good ? 'ok  ' : 'FAIL', what); };
 
 const all = phases.flatMap((p) => p.sets);
-check('75 codes, none twice, 15 for each time of day', new Set(all.map(([c]) => c)).size === 75 && phases.every((p) => p.sets.length === 15 && p.sets.every(([c]) => c[0] === p.code)));
-check('150 lines, none empty', all.flatMap((s) => s.slice(1)).filter(Boolean).length === 150);
+const SIZE = { M: 15, A: 15, S: 16, E: 15, L: 15 };
+check('76 codes, none twice, 15 for each time of day and 16 for sunset', new Set(all.map(([c]) => c)).size === 76 && phases.every((p) => p.sets.length === SIZE[p.code] && p.sets.every(([c]) => c[0] === p.code)));
+check('152 lines, none empty', all.flatMap((s) => s.slice(1)).filter(Boolean).length === 152);
 if (file) {
   const rows = [...readFileSync(file, 'utf8').matchAll(/^\| ([MASEL]\d\d) \| (.+?) \| (.+?) \|$/gm)].map((m) => m.slice(1, 4).join('\n'));
-  check('every letter as approved', rows.length === 75 && rows.every((r, i) => r === all[i].join('\n').replaceAll('|', '')));
+  check('every letter as approved', rows.length === 76 && rows.every((r, i) => r === all[i].join('\n').replaceAll('|', '')));
 }
 
 const groups = {
@@ -44,12 +45,12 @@ for (const [name, days] of [['365 days', 365], ['3 years, with 29 Feb 2028', 120
     const turns = [];
     for (let d = start; d < start + days; d++) if (said(p, d)) turns.push([of(p, d), d]);
     let whole = true;
-    for (let i = 0; i + 15 <= turns.length; i += 15) whole &&= new Set(turns.slice(i, i + 15).map(([c]) => c)).size === 15;
+    for (let i = 0; i + SIZE[p] <= turns.length; i += SIZE[p]) whole &&= new Set(turns.slice(i, i + SIZE[p]).map(([c]) => c)).size === SIZE[p];
     const seen = {};
     let gap = Infinity;
     for (const [c, d] of turns) { if (seen[c]) gap = Math.min(gap, d - seen[c]); seen[c] = d; }
     const near = turns.filter(([c], i) => i && groups[p].split(' ').some((g) => g.includes(c) && g.includes(turns[i - 1][0]))).length;
-    check(`${name}, ${p}: all 15 in every round; closest repeat ${gap} days; alike neighbours ${near}`, whole && gap >= 11 && near === 0);
+    check(`${name}, ${p}: all ${SIZE[p]} in every round; closest repeat ${gap} days; alike neighbours ${near}`, whole && gap >= 11 && near === 0);
   }
 }
 
