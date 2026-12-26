@@ -3,11 +3,12 @@
  * hidden wonders, Smile Bloom.
  */
 import { christmas, cloudOnly, giftDay, giftWords, missionDay, moonLines, nameCloud, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
-import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isGiftDay, isMissionDay, isNewYearDay } from './nights';
+import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isGiftDay, isMissionDay, isNewYearDay, newYearStars } from './nights';
 
 // ───────── local preview only (never in the built site): pretend it's another night ─────────
 //   ?night=12-24        tonight is the evening of 24 Dec (MM-DD)
 //   ?day=12-25          today is 25 Dec (the calendar date: the Christmas / New Year (01-01) greeting)
+//   &midnight=25        25 s from now it turns midnight and the next day begins (with ?day=)
 //   &at=22:00           move the sun / moon to this time
 //   ?pal=golden         hold one of the six skies (original, peach, lavender, aqua, candy, golden); without it: today's
 //   &show=tree          start this constellation a few seconds in (tree, lyra, orion, …)
@@ -405,6 +406,10 @@ const GREET_HOLD = 60 + 2200 + 5000;
 const introHold = (lines: number) => 7520 + (lines - 1) * 1400 + 5000;
 // Christmas Day: the three hello stars of 21–24 Dec fly onto the tree first, so its slide and words wait 2.3 s more
 const TREE_FLIGHT = 2300;
+// New Year's Day has its own order (CSS: .has-stars): the three little stars of 31 Dec twinkle and open into the fireworks
+// (3.35 s), the first line comes in under them (3.7 s), and as it fades (7.4 s) they slide away (7.8 s) and "happy new
+// year" comes in beside them (8.8 s, clear at 11 s), then stays 5 s
+const NY_HOLD = 16000;
 /** a four-point sparkle (the hello stars' own shape) centred on (x, y), r from the centre to a point */
 const spark4 = (x: number, y: number, r: number) => {
   const k = r * 0.12;
@@ -561,6 +566,14 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
         '<path class="greet-fw__spark" d="M17.6 14.60Q17.95 15.85 19.20 16.2Q17.95 16.55 17.6 17.80Q17.25 16.55 16.00 16.2Q17.25 15.85 17.6 14.60Z"/><path class="greet-fw__spark greet-fw__spark--b" d="M3.4 3.35Q3.67 4.32 4.65 4.6Q3.67 4.88 3.4 5.85Q3.12 4.88 2.15 4.6Q3.12 4.32 3.4 3.35Z"/>';
       fw.style.setProperty('--fw-big', `${rand(12, 18).toFixed(1)}s`);
       fw.style.setProperty('--fw-small', `${rand(12, 18).toFixed(1)}s`);
+      // the three little stars that gathered around the hello smile on 29–31 Dec, in the same triangle: each one
+      // draws in to a point of light where its own part of the fireworks is, and that part opens from it (CSS: .greet-ny)
+      if (intro) {
+        const star = (name: string, x: number, y: number, r: number) => `<g class="greet-ny greet-ny--${name}"><path d="${spark4(x, y, r)}"/></g>`;
+        fw.insertAdjacentHTML('beforeend', star('mint', 12.5, 7.5, 3.5) + star('small', 5, 14, 2.75) + star('champ', 17.6, 16.2, 2.2));
+        ps.forEach((p) => p.classList.add('has-stars'));
+        if (!reduced()) ps[0].classList.add('line--year'); // only a lead-in, under the fireworks
+      }
       ps[ps.length - 1].append('\u00a0', fw);
     }
     // New Year's and Christmas Day's hello: the icon starts alone in the middle of the words' area, a little bigger,
@@ -614,7 +627,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       : kind === 'name' ? 7260 + (ps.length - 1) * gap
       : kind === 'wish' ? 9200 + (ps.length - 1) * gap
       : gift ? inAt(ps.length - 1) + 2200 + 9000
-      : kind === 'greet' ? (intro && !reduced() ? introHold(ps.length) + (icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (ps.length - 1) * gap)
+      : kind === 'greet' ? (intro && !reduced() ? icon === 'fireworks' ? NY_HOLD : introHold(ps.length) + (icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (ps.length - 1) * gap)
       : 7100;
     whisperT.push(window.setTimeout(() => {
       ps.forEach((p) => p.classList.remove('is-in'));
@@ -767,6 +780,8 @@ if (hello && !reduced() && !isChristmasDay() && !isNewYearDay() && !isMissionDay
   at(600, () => hello.classList.add('is-eyes')); // eyes fade in, soft (1.9 s)
   // 21–24 Dec: a few little sparkles come with the eyes, and the countdown once the smile is fully drawn;
   // both fade out with the face (.is-out)
+  // 29–31 Dec: one, two, three little stars instead, and no words: a countdown without a number (CSS: .hello__star)
+  hello.querySelectorAll('.hello__star').forEach((el, i) => el.classList.toggle('is-on', i < newYearStars()));
   const left = daysToChristmas();
   if (left) {
     const sparks = $('[data-hello-sparks]');
@@ -1930,7 +1945,15 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
   const speed = wx.add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
   // a little breeze (breeze.ts): brush the mouse, or a finger, across the clouds
   choose('breeze', [['on', 'on'], ['off', 'off']], () => (breeze.on ? 'on' : 'off'), (k) => { breeze.on = k === 'on'; keep('breeze', k); });
+  // 1 Jan plays again where it is; any other day the page starts over
+  const replay = () => {
+    if (!isNewYearDay()) { location.reload(); return; }
+    if (helloT.length) helloDone();
+    greetSaid = false;
+    say([], 'phase'); // (clears the way; the greeting follows on the next tick)
+  };
   const more = row('');
+  more('replay ↻', replay);
   const locked = !!Number(devQ.get('seed'));
   more(locked ? 'same clouds: on' : 'same clouds: off', () => { keep('seed', locked ? null : '7'); location.reload(); }).classList.toggle('is-on', locked);
   more('hide (H)', () => { panel.hidden = true; });
@@ -1971,6 +1994,16 @@ if (devQ && !devQ.has('words')) {
     dial.value = String(m);
     clock.pretendNow(m); // …and it counts as now (the weather shows, ↺ now comes back here)
     placeDial(clock.hour());
+  }
+  const day = devQ.get('day');
+  const midnight = Number(devQ.get('midnight'));
+  if (import.meta.env.DEV && day && midnight > 0) {
+    window.setTimeout(() => {
+      const d = new Date(2027, Number(day.slice(0, 2)) - 1, Number(day.slice(3)) + 1);
+      forceDay(`${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+      clock.pretendNow(0);
+      placeDial(clock.hour());
+    }, midnight * 1000);
   }
   const show = devQ.get('show');
   if (show) window.setTimeout(() => constellations.startNow(show), 4000);

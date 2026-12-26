@@ -110,6 +110,12 @@ const stars = [0, 1, 2, 3];
             <svg class={`hello__spark hello__spark--${i}`} viewBox="0 0 20 20"><path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z" /></svg>
           ))}
         </span>
+        <!-- 29–31 Dec only (page.ts): one more little star each day; on 1 Jan the three of them become the fireworks -->
+        <span class="hello__stars" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <svg class={`hello__star hello__star--${i}`} viewBox="0 0 20 20"><path d="M10 0 Q11.2 8.8 20 10 Q11.2 11.2 10 20 Q8.8 11.2 0 10 Q8.8 8.8 10 0Z" /></svg>
+          ))}
+        </span>
         <p class="hello__count" data-hello-count lang="en" hidden></p>
       </div>
       <div class="whisper" data-whisper aria-live="polite"></div>

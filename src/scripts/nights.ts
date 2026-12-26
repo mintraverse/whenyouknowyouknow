@@ -32,6 +32,12 @@ let forcedDay: string | null = null; // local preview only (?day=12-25)
 export const forceDay = (mmdd: string | null) => { forcedDay = mmdd; };
 export const isChristmasDay = () => (forcedDay ?? today()) === '12-25';
 export const isNewYearDay = () => (forcedDay ?? today()) === '01-01';
+/** 29, 30, 31 Dec (calendar date): one, two, three little stars around the hello smile. A countdown without a number:
+ *  on 1 Jan they become the fireworks (page.ts) */
+export const newYearStars = (): number => {
+  const m = /^12-(29|30|31)$/.exec(forcedDay ?? today());
+  return m ? Number(m[1]) - 28 : 0;
+};
 /** 21–24 Dec: days left until 25 Dec, for the hello smile's little countdown; otherwise null.
  *  Counted like the nights (Mintra, 2026-12-21): before 06:00 it's still the day before, so "one more sleep"
  *  starts at 06:00 on 24 Dec, once there really is just one sleep left. (25 Dec itself is the tree from 00:00.) */
