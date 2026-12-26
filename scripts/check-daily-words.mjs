@@ -4,7 +4,7 @@
 //   …and a file of the words as they were approved, as a last argument, to compare every letter
 import { readFileSync } from 'node:fs';
 import { phases } from '../src/data/lines.ts';
-import { codeOf, wordsDay } from '../src/scripts/words.ts';
+import { codeOf, inTurn, wordsDay } from '../src/scripts/words.ts';
 
 const DAY = 86400000;
 const num = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
@@ -16,6 +16,7 @@ const from = a ? num(a) : wordsDay();
 const to = b ? num(b) : from + 29;
 const codes = Object.fromEntries(phases.map((p) => [p.code, p.sets.map(([c]) => c)]));
 const of = (p, d) => codeOf(p, codes[p], d);
+const turn = (p, d) => inTurn(p, codes[p], d); // (the order itself, without the days picked by hand)
 const SPECIAL = ['01-01', '05-31', '12-15', '12-25'];
 const special = (d) => SPECIAL.includes(iso(d).slice(5));
 const said = (p, d) => p === 'L' || !special(d); // is this turn an ordinary one?
@@ -43,7 +44,7 @@ const start = num('2026-12-01');
 for (const [name, days] of [['365 days', 365], ['3 years, with 29 Feb 2028', 1200], ['60 years', 21915]]) {
   for (const p of 'MASEL') {
     const turns = [];
-    for (let d = start; d < start + days; d++) if (said(p, d)) turns.push([of(p, d), d]);
+    for (let d = start; d < start + days; d++) if (said(p, d)) turns.push([turn(p, d), d]);
     let whole = true;
     for (let i = 0; i + SIZE[p] <= turns.length; i += SIZE[p]) whole &&= new Set(turns.slice(i, i + SIZE[p]).map(([c]) => c)).size === SIZE[p];
     const seen = {};
@@ -53,6 +54,10 @@ for (const [name, days] of [['365 days', 365], ['3 years, with 29 Feb 2028', 120
     check(`${name}, ${p}: all ${SIZE[p]} in every round; closest repeat ${gap} days; alike neighbours ${near}`, whole && gap >= 11 && near === 0);
   }
 }
+
+const picked = [];
+for (let d = start; d < start + 1200; d++) for (const p of 'MASEL') if (of(p, d) !== turn(p, d)) picked.push(`${iso(d)} ${turn(p, d)} → ${of(p, d)}`);
+check(`picked by hand: ${picked.join(', ')}`, picked.join() === '2026-12-26 L01 → L19');
 
 const day = (...x) => iso(wordsDay(new Date(...x)));
 check('26 Dec 22:00 and 27 Dec 00:00, 04:59 are one night; 05:00 is the 27th',

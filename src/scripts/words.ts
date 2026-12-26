@@ -31,6 +31,11 @@ const TOGETHER: Record<PhaseCode, string[]> = {
 const alike = (p: PhaseCode, a: string, b: string) =>
   TOGETHER[p].some((g) => g.split(' ').includes(a.slice(1)) && g.split(' ').includes(b.slice(1)));
 
+/** days whose words were picked by hand (Mintra). Only that turn changes; every other day keeps its own */
+const PICKED: Record<number, Partial<Record<PhaseCode, string>>> = {
+  [Date.UTC(2026, 11, 26) / DAY]: { L: 'L19' },
+};
+
 /** the day the words belong to, as a day number, from the device's own date and time (before 05:00: the day before) */
 export const wordsDay = (d = new Date()) =>
   Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY - (d.getHours() < 5 ? 1 : 0);
@@ -90,6 +95,11 @@ function round(p: PhaseCode, codes: string[], n: number) {
  * gets one of the known days.
  */
 export function codeOf(p: PhaseCode, codes: string[], day: number) {
+  const picked = PICKED[day]?.[p];
+  return picked && codes.includes(picked) ? picked : inTurn(p, codes, day);
+}
+/** the same, without the days picked by hand */
+export function inTurn(p: PhaseCode, codes: string[], day: number) {
   const d = FIRST_DAY + ((((day - FIRST_DAY) % 36525) + 36525) % 36525); // 100 years
   const n = d - FIRST_DAY - skipped(p, d);
   return round(p, codes, Math.floor(n / codes.length))[n % codes.length];
