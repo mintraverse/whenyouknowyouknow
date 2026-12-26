@@ -2,7 +2,7 @@
  * Everything around the sky: phase lines, ink colour, the time slider,
  * hidden wonders, Smile Bloom.
  */
-import { christmas, cloudOnly, giftDay, missionDay, moonLines, nameCloud, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
+import { christmas, cloudOnly, giftDay, giftWords, missionDay, moonLines, nameCloud, nameSecret, newYear, nudge as NUDGE, phases, treetop, wish, wonders } from '../data/lines';
 import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isGiftDay, isMissionDay, isNewYearDay } from './nights';
 
 // ───────── local preview only (never in the built site): pretend it's another night ─────────
@@ -483,7 +483,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
   whisperT.push(window.setTimeout(() => {
     whisper.replaceChildren(...lines.map((text) => {
       const p = document.createElement('p');
-      p.className = `line line--${kind === 'wish' || kind === 'greet' ? 'wonder' : kind}${kind === 'greet' && icon === 'none' ? ' line--gift' : ''}`;
+      p.className = `line line--${kind === 'wish' || kind === 'greet' ? 'wonder' : kind}${text === giftDay ? ' line--gift' : giftWords.includes(text) ? ' line--gift-words' : ''}`;
       if (/^[\x00-\x7f]*$/.test(text)) p.lang = 'en'; // English wonder lines get an English voice
       // Thai can break inside a word; only let lines break at the spaces between phrases
       // (a `|` in lines.ts is an invisible place to wrap)
@@ -601,7 +601,11 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
     // phase lines and the name's secret come one line at a time; the wish's second line follows 700 ms behind
     // (an intro greeting shows its lines at once: the icon draws itself first; the words' own timing is in the CSS)
     const gap = kind === 'wonder' || (kind === 'greet' && intro && !reduced()) ? 0 : kind === 'wish' ? 700 : kind === 'greet' ? 1400 : 2000;
-    ps.forEach((p, i) => whisperT.push(window.setTimeout(() => p.classList.add('is-in'), 60 + i * gap)));
+    // the gift day: "happy birthday :)" has ~6 s alone (the lines start 18 s after opening), then its two lines come in under it (they hang
+    // below it, CSS, so nothing moves); once all is clear, the three stay 9 s and leave together (Mintra, 2026-12-26)
+    const gift = lines[0] === giftDay;
+    const inAt = (i: number) => (gift && i ? 6160 + (i - 1) * gap : 60 + i * gap);
+    ps.forEach((p, i) => whisperT.push(window.setTimeout(() => p.classList.add('is-in'), inAt(i))));
     // +600 ms because the fade-in is now 2.2 s (was 1.6 s): the time it reads fully clear stays the same
     // the name's secret is one short line: 5 s fully clear (Mintra, 2026-12-23; was ~10 s when it had two lines)
     // the wish stays ~7 s once both lines are clear: time to actually make one
@@ -609,6 +613,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       kind === 'phase' ? 7260 + (ps.length - 1) * gap // the last line fully clear for 5 s, the first ~7 s; they leave together (Mintra, 2026-12-23)
       : kind === 'name' ? 7260 + (ps.length - 1) * gap
       : kind === 'wish' ? 9200 + (ps.length - 1) * gap
+      : gift ? inAt(ps.length - 1) + 2200 + 9000
       : kind === 'greet' ? (intro && !reduced() ? introHold(ps.length) + (icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (ps.length - 1) * gap)
       : 7100;
     whisperT.push(window.setTimeout(() => {
@@ -632,7 +637,7 @@ const greeting = () =>
   isChristmasDay() ? { lines: [christmas], icon: 'tree' as const }
   : isNewYearDay() ? { lines: newYear, icon: 'fireworks' as const }
   : isMissionDay() ? { lines: missionDay, icon: 'stars' as const }
-  : isGiftDay() ? { lines: [giftDay], icon: 'none' as const }
+  : isGiftDay() ? { lines: [giftDay, ...giftWords], icon: 'none' as const }
   : null;
 let giftSeen = false; // the gift has been there (opened, or skipped by moving the sun): only its words are left
 let greetSaid = false; // once a visit; after it, moving the sun brings no other words that day

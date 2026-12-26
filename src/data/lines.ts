@@ -232,6 +232,8 @@ export const missionDay = ['our little sky.', 'two shooting stars.'];
 
 /** the gift day: said once after the gift has opened. Like every special day, it stands in for the day's own words */
 export const giftDay = 'happy birthday :)';
+/** and after a while these come in under it, and all three stay together (Mintra, 2026-12-26) */
+export const giftWords = ['the stars would be so proud to know', 'their atoms created someone like you.'];
 
 /** tap the moon (full moon nights only): two lines beside it, the second after a little pause */
 export const moonLines = ['the moon reminds me of you.', 'beautiful, bright, and far away.'];

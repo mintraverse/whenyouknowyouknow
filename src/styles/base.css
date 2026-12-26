@@ -563,6 +563,20 @@ a {
   filter: none;
   transition: none;
 }
+/* the gift day's two lines under "happy birthday :)": about a quarter smaller, 22 px below it, close together like one
+   piece, and two lines on a phone too. They hang below it, out of the flow, so "happy birthday :)" sits exactly where
+   the other special days' words do */
+.line--wonder.line--gift-words {
+  --hand-k: 0.794;
+  position: absolute;
+  top: calc(100% + var(--gift-gap, 22px));
+  left: -6rem; /* wider than the words' usual column on a phone, still centred on it */
+  right: -6rem;
+  white-space: nowrap;
+}
+.line--gift-words + .line--gift-words {
+  margin-top: calc(1.2em + 1px); /* one line further down */
+}
 /* the little drawings at the end of a line keep their own size, whatever the words' */
 .line--wonder > svg {
   font-size: calc(1em / var(--hand-k));
@@ -1828,6 +1842,24 @@ a {
   .dial__rail {
     height: clamp(8rem, 26vh, 11rem);
   }
+}
+
+/* a phone on its side, the gift day only: "happy birthday :)" and the lines under it sit just high enough to leave 20 px
+   above the smile (never lower than their usual 44%, never up into the tag). Set once, so nothing moves as the lines
+   come in */
+@media (orientation: landscape) and (max-height: 480px) {
+  .whisper:has(> .line--gift) {
+    --gift-gap: 22px;
+    --gift-hand: clamp(1.35rem, 1.1rem + 1vw, 2rem); /* --hand-size, before its --hand-k */
+    /* from the bottom: the foot up to the smile (126 px), 20 px of sky, the two lines, the gap, half of "happy birthday :)" */
+    top: max(
+      var(--safe-t) + var(--edge) + 21px + 0.65 * var(--gift-hand),
+      min(44%, 100% - var(--safe-b) - 126px - 20px - 1px - var(--gift-gap) - 2.56 * var(--gift-hand))
+    );
+  }
+}
+@media (orientation: landscape) and (max-height: 300px) {
+  .whisper:has(> .line--gift) { --gift-gap: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
