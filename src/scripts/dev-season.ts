@@ -6,6 +6,7 @@
 import { forceDay } from './nights';
 import { lightOf, season, sunHours, today } from './season';
 import { clock } from './sky';
+import { mountBlue } from './dev-blue';
 
 const DATES = ['2027-01-01', '2027-03-20', '2027-05-31', '2027-06-21', '2027-08-03', '2027-09-23', '2027-12-21'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -86,5 +87,6 @@ the old 05:36 is at ${hm(whenIs(5.6))}, the old 18:50 at ${hm(whenIs(18 + 50 / 6
   paint();
   if (q.get('play') === 'dawn') window.setTimeout(dawn, 1500);
   if (q.get('play') === 'dusk') window.setTimeout(dusk, 1500);
+  mountBlue({ q, row, keep, play });
   Object.assign(window, { __season: season, __light: (h: number) => lightOf(h), __when: whenIs, __at: at });
 }

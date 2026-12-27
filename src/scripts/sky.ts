@@ -12,6 +12,7 @@ import { createFirstLight } from './nacreous';
 import { forceEvening, isFullMoonNight, isGiftDay, isMissionDay, isSpecialNight } from './nights';
 import { moonSky } from './moonlight';
 import { lightOf } from './season';
+import { blueHour } from './bluehour';
 import { LEAST, leastOf, makeStar, nextGap as meteorGap, pairNow, pickShower, review, tonightAt, type Look } from './meteors';
 import { recolour } from './palettes';
 import { createQuiet, type Quiet, type QuietEnv } from './quiet';
@@ -158,6 +159,12 @@ export function skyAt(hour: number): SkyState {
     ink: lerp(a.ink, b.ink, t),
   };
 }
+
+// Blue Hour (bluehour.ts): a softer way between the last peach and the night, and before the first pastel of the day
+const AT = (h: number) => KEYS.findIndex((k) => k.h === h), EVE = AT(18), MORN = AT(6.4);
+const blueDay = (morning: boolean) => { const i = morning ? MORN : EVE; return { its: skyBands[i], usual: ORIGINAL[i] }; };
+/** how much of it each weather lets through */
+const BLUE_IN: Record<CloudWeather, number> = { clear: 1, partly: 0.92, cloudy: 0.58, rain: 0.32 };
 
 /** how much of the day it is: 1 all day long, 0 once it's night. The weather and the timeline of the clouds belong to the
  *  day; the night has its own usual clouds, and the two hand over to each other in between */
@@ -882,12 +889,17 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   let opened = true; // the page has only just opened
   let dayLight: ReturnType<typeof createDaylight> | null = null; // (made on 31 May, and not before)
   let lastFrame = 0;
+  let blueIn = -1; // how much of the Blue Hour the weather lets through now
   function frame(now: number, dt: number) {
     const away = now - lastFrame > 3000; // no frames for a while: the page was in the background
     followDay(dt, away);
     lastFrame = now;
-    const s = skyAt(clock.light());
     const still = reduced();
+    const plain = skyAt(clock.light());
+    const through = BLUE_IN[weatherWant];
+    blueIn = still || away || blueIn < 0 ? through : blueIn + (through - blueIn) * Math.min(1, dt / 8000);
+    // (what brings its own light keeps the light it was made in: the Quiet Moment, 1 January, 31 May's sun)
+    const s = blueHour(plain, blueIn, blueDay);
 
     // sky
     const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -1122,7 +1134,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
 
     rainbow(s);
     sun(s);
-    firstLight(ctx, s, { W, H, dt, still, clear: cloudClear, line: cornerLine, weather: weatherWant }, away); // 1 January, far behind every other cloud
+    firstLight(ctx, plain, { W, H, dt, still, clear: cloudClear, line: cornerLine, weather: weatherWant }, away); // 1 January, far behind every other cloud
 
     // clouds: white shapes on their own layer, tinted top → underside, then laid over the sky
     stepClouds(dt);
@@ -1135,9 +1147,9 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     if (!still) stirClouds(dt, there, s.cA > 0.05);
     const layered = forms.deep; // (31 May: whatever is lower passes in front of the rolls)
     const all = layered ? sky().sort((a, b) => +forms.high(b) - +forms.high(a)) : sky();
-    const light: QuietEnv = { W, H, s, clouds: all, there: there as QuietEnv['there'], still };
+    const light: QuietEnv = { W, H, s: plain, clouds: all, there: there as QuietEnv['there'], still };
     // 31 May: sunlight all day long (daylight.ts), through these very clouds
-    const lit: DayEnv = { W, H, s, clouds: all, there: there as DayEnv['there'], still, weather: weatherWant }, gift = isGiftDay(skyTime.now());
+    const lit: DayEnv = { W, H, s: plain, clouds: all, there: there as DayEnv['there'], still, weather: weatherWant }, gift = isGiftDay(skyTime.now());
     if (gift && !dayLight) {
       dayLight = createDaylight(import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('seed')) : 0, opened);
       if (import.meta.env.DEV) Object.assign(window, { __light: dayLight.dev });

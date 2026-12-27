@@ -88,7 +88,9 @@ const LEAN: Record<number, Lean> = {
 type Lab = [number, number, number];
 const toLin = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 const toByte = (c: number) => 255 * Math.min(1, Math.max(0, c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055));
-function lab([r, g, b]: RGB): Lab {
+/** how light it looks (the one contrast is measured with) */
+export const luminance = ([r, g, b]: RGB) => 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+export function lab([r, g, b]: RGB): Lab {
   const [R, G, B] = [toLin(r), toLin(g), toLin(b)];
   const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
   const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
@@ -99,7 +101,7 @@ function lab([r, g, b]: RGB): Lab {
     0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
   ];
 }
-function rgb([L, a, b]: Lab): RGB {
+export function rgb([L, a, b]: Lab): RGB {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
