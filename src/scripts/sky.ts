@@ -11,6 +11,7 @@ import { paletteOf, thaiDay, type PaletteId } from './daily';
 import { createFirstLight } from './nacreous';
 import { forceEvening, isFullMoonNight, isGiftDay, isMissionDay, isSpecialNight } from './nights';
 import { moonSky } from './moonlight';
+import { lightOf } from './season';
 import { LEAST, leastOf, makeStar, nextGap as meteorGap, pairNow, pickShower, review, tonightAt, type Look } from './meteors';
 import { recolour } from './palettes';
 import { createQuiet, type Quiet, type QuietEnv } from './quiet';
@@ -80,6 +81,7 @@ const css = (c: RGB, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 export interface SkyState {
+  /** the hour the sky was painted for (season.ts): the light goes by it. The time on the clock is clock.hour() */
   hour: number;
   top: RGB; mid: RGB; hor: RGB;
   cTop: RGB; cBot: RGB; cA: number;
@@ -171,6 +173,8 @@ export const clock = {
     const m = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 + offsetMin;
     return (((m % 1440) + 1440) % 1440) / 60;
   },
+  /** the same moment as the light has it: the hour the sky was painted for, in the seasons of Chiang Mai (season.ts) */
+  light() { return lightOf(this.hour()); },
   /** jump to a minute of the day; time keeps moving from there */
   setMinute(min: number) {
     if (import.meta.env.DEV) skyTime.light = false;
@@ -882,7 +886,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     const away = now - lastFrame > 3000; // no frames for a while: the page was in the background
     followDay(dt, away);
     lastFrame = now;
-    const s = skyAt(clock.hour());
+    const s = skyAt(clock.light());
     const still = reduced();
 
     // sky
@@ -910,7 +914,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     }
 
     // the Quiet Hours: the later it gets, the further you can see (0 at 20:00 → 1 at midnight → 0 at 04:00)
-    if (deep) drawDeep(ctx, deep, quietDepth(clock.hour() * 60), now, still, W, H);
+    if (deep) drawDeep(ctx, deep, quietDepth(s.hour * 60), now, still, W, H);
 
     // stars
     if (s.stars > 0.01) {
@@ -930,7 +934,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     }
 
     // constellations in passing (brief §05): one group at a time, from 20:30 to 03:30
-    constellations.draw(ctx, W, H, clock.hour() * 60, quietDepth(clock.hour() * 60), dt, still);
+    constellations.draw(ctx, W, H, s.hour * 60, quietDepth(s.hour * 60), dt, still);
 
     // shooting stars, only when it's properly dark: quick enough to feel real, slow enough
     // to make a wish (and to tap one). The head crosses in 3.4–3.9 s, then the tail melts away for 0.6–0.8 s.

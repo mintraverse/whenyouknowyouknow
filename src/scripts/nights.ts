@@ -3,23 +3,25 @@
  * A night is named by its evening: before 06:00 still counts as the evening before.
  */
 import { isDay, thaiDay } from './daily';
+import { nightEnds, season } from './season';
 
 // the nights of our own: the mission log (15 Dec), Christmas Eve and Christmas night, and New Year's Eve. They keep their
 // own shooting stars; the real meteor showers have seasons now (meteors.ts) and wait while one of these is on
 const SPECIAL_NIGHTS = new Set(['12-15', '12-24', '12-25', '12-31']);
 const CHRISTMAS_NIGHTS = new Set(['12-24', '12-25']);
 
-/** the evening this night belongs to, as MM-DD */
-const evening = () => {
+/** the evening this night belongs to, as MM-DD. What's up in the sky stays until its night is really over (season.ts: in
+ *  winter it's still dark at 06:00) */
+const evening = (ends = 6) => {
   const d = new Date();
-  if (d.getHours() < 6) d.setDate(d.getDate() - 1);
+  if (d.getHours() + d.getMinutes() / 60 < ends) d.setDate(d.getDate() - 1);
   return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
 // local preview only (see the dev hooks in sky.ts): pretend tonight is a certain evening, null = the real date
 let forced: string | null = null;
-export const forceEvening = (mmdd: string | null) => { forced = mmdd; };
-const tonight = () => forced ?? evening();
+export const forceEvening = (mmdd: string | null) => { forced = mmdd; if (import.meta.env.DEV) season.day = mmdd && `2027-${mmdd}`; };
+const tonight = () => forced ?? evening(nightEnds());
 
 /** (15 Dec begins at midnight, like its greeting; the other nights at dusk) */
 export const isSpecialNight = () => SPECIAL_NIGHTS.has(tonight()) || isMissionDay();
@@ -31,7 +33,7 @@ const today = () => {
   return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 let forcedDay: string | null = null; // local preview only (?day=12-25)
-export const forceDay = (mmdd: string | null) => { forcedDay = mmdd; };
+export const forceDay = (mmdd: string | null) => { forcedDay = mmdd; if (import.meta.env.DEV) season.day = mmdd && `2027-${mmdd}`; };
 /** local preview only: the pretended date, as a day number (daily.ts) */
 export const pretendDay = () => (forcedDay ? Date.UTC(new Date().getFullYear() + 1, Number(forcedDay.slice(0, 2)) - 1, Number(forcedDay.slice(3))) / 86400000 : null);
 export const isChristmasDay = () => (forcedDay ?? today()) === '12-25';
@@ -66,7 +68,7 @@ const FULL_MOON_EVENINGS = new Set([
 ]);
 const eveningYMD = () => {
   const d = new Date();
-  if (d.getHours() < 6) d.setDate(d.getDate() - 1);
+  if (d.getHours() + d.getMinutes() / 60 < nightEnds()) d.setDate(d.getDate() - 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 /** tonight the moon is full (a pretend evening, ?night=MM-DD, matches that date in any year) */

@@ -11,6 +11,7 @@ import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNig
 //   &midnight=25        25 s from now it turns midnight and the next day begins (with ?day=)
 //   &at=22:00           move the sun / moon to this time
 //   ?pal=golden         hold one of the six skies (original, peach, lavender, aqua, candy, golden); without it: today's
+//   ?season             the seasons of Chiang Mai, with a panel of their own (dev-season.ts)
 //   &show=tree          start this constellation a few seconds in (tree, lyra, orion, …)
 const devQ = import.meta.env.DEV ? new URLSearchParams(location.search) : null;
 if (devQ?.get('night') && /^\d{2}-\d{2}$/.test(devQ.get('night')!)) forceEvening(devQ.get('night'));
@@ -23,6 +24,7 @@ import { codeOf, wordsDay } from './words';
 import { breeze } from './breeze';
 import { mountFavicon } from './favicon';
 import { mountSkyOnly } from './skyonly';
+import { lightOf } from './season';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
 import { clock, cloudClear, wordsClear, constellations, cornerLine, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
 
@@ -1593,7 +1595,7 @@ function placeDial(h: number) {
   if (!dragging) dial.value = String(Math.floor(h * 60));
   const t = Number(dial.value) / 1439;
   dialWrap.style.setProperty('--t', t.toFixed(4));
-  paintOrb(Number(dial.value) / 60);
+  paintOrb(lightOf(Number(dial.value) / 60)); // (sun or moon: it goes by the light, the time beside it by the clock)
   dialTime.textContent = fmt(Number(dial.value) / 60);
   dial.setAttribute('aria-valuetext', dialTime.textContent); // read as "23:00", not "1380"
   nowBtn.toggleAttribute('hidden', clock.isNow);
@@ -1667,12 +1669,12 @@ onSky((s) => {
   const now = performance.now();
   if (now - lastTick > 500) {
     lastTick = now;
-    placeDial(s.hour);
+    placeDial(clock.hour());
     paintRegions(s.hour);
     if (!dragging && !helloT.length) maybeSayPhase(); // wait for the hello smile first
     clearForWords(s.hour);
     // Lyra's two minutes: decided only when the dial is let go (never mid-drag, never every frame)
-    if (!dragging) constellations.midnight(isSecretMinute(s.hour * 60));
+    if (!dragging) constellations.midnight(isSecretMinute(clock.hour() * 60));
   }
 });
 
@@ -1928,7 +1930,7 @@ if (import.meta.env.DEV && devQ?.get('breeze') === 'off') breeze.on = false; // 
 // Everything but the cloud lock changes in place. `hide` puts the panel away, the H key brings it back
 if (import.meta.env.DEV) void import('../styles/dev.css');
 if (import.meta.env.DEV && devQ) {
-  document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky') || devQ.has('pal') || devQ.has('form') || devQ.has('t') || devQ.has('play') || devQ.has('days'));
+  document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky') || devQ.has('pal') || devQ.has('form') || devQ.has('t') || devQ.has('play') || devQ.has('days') || devQ.has('season'));
 }
 if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('words')) {
   const NAMES: Record<PaletteId, string> = {
@@ -1963,10 +1965,12 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
     return { add, mark };
   };
   let pal = DAILY.includes(devQ.get('pal') as PaletteId) ? devQ.get('pal')! : 'daily';
-  const daily = () => `today: ${NAMES[paletteOf(thaiDay())]}`;
+  const asDate = devQ.has('season') && devQ.get('date') ? thaiDay(Date.parse(`${devQ.get('date')}T12:00+07:00`)) : null; // (dev-season.ts)
+  if (asDate !== null && pal === 'daily') holdPalette(paletteOf(asDate));
+  const daily = () => `today: ${NAMES[paletteOf(asDate ?? thaiDay())]}`;
   choose('sky', [['daily', daily()], ...DAILY.map((id): [string, string] => [id, NAMES[id]])], () => pal, (k) => {
     pal = k;
-    holdPalette(k === 'daily' ? null : (k as PaletteId));
+    holdPalette(k !== 'daily' ? (k as PaletteId) : asDate === null ? null : paletteOf(asDate));
     keep('pal', k === 'daily' ? null : k);
   });
   let at = devQ.get('at');
@@ -1985,30 +1989,39 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
     skyWeather(slow ? undefined : 2500);
     keep('sky', k);
   });
-  // the cloud timeline (dev-clouds.ts). ?form=cirrus… holds one kind, ?t=2026-12-28T14:30 (Thai time), ?play=cirrus-cumulus, ?days
-  void import('./dev-clouds').then(({ mountDevClouds }) => mountDevClouds({
-    q: devQ, row, keep,
-    dial() { placeDial(clock.hour()); },
-    light(minute, day) {
-      if (helloT.length) helloDone();
-      clock.pretendNow(minute);
-      placeDial(clock.hour());
-      at = null; hours.mark();
-      if (pal === 'daily') holdPalette(paletteOf(day));
-    },
-    home() {
-      const d = new Date();
-      clock.pretendNow(d.getHours() * 60 + d.getMinutes());
-      placeDial(clock.hour());
-      if (pal === 'daily') holdPalette(null);
-    },
-  }));
-  // the clouds of 1 January (dev-nacre.ts). ?day=01-01 (as on the day), ?nacre=on|off, ?light=dusk|dawn, ?nacreseed=3
-  // 31 May's clouds and light (dev-gift.ts)
-  void import('./dev-gift').then(({ mountGift }) => mountGift({ q: devQ, row, keep }));
-  // the shooting stars (dev-meteors.ts). ?met=old|new|none|PER…, &on=2027-08-12 (the evening), &h=22:00, &hurry=6
-  void import('./dev-meteors').then(({ mountMeteors }) => mountMeteors({ q: devQ, row, keep, clear() { if (helloT.length) helloDone(); }, dial() { placeDial(clock.hour()); } }));
-  void import('./dev-nacre').then(({ mountNacre }) => mountNacre({ q: devQ, row, keep, dial() { placeDial(clock.hour()); } }));
+  // the seasons of Chiang Mai (dev-season.ts), on their own: the other tools step aside
+  if (devQ.has('season')) {
+    document.querySelectorAll<HTMLElement>('.dev-note').forEach((el) => { if (el !== panel) el.style.display = 'none'; });
+    (panel.children[1] as HTMLElement).style.display = 'none'; // (its own row of times is below)
+    void import('./dev-season').then(({ mountSeason }) => mountSeason({
+      q: devQ, row, keep, dial() { placeDial(clock.hour()); }, clear() { if (helloT.length) helloDone(); },
+    }));
+  } else {
+    // the cloud timeline (dev-clouds.ts). ?form=cirrus… holds one kind, ?t=2026-12-28T14:30 (Thai time), ?play=cirrus-cumulus, ?days
+    void import('./dev-clouds').then(({ mountDevClouds }) => mountDevClouds({
+      q: devQ, row, keep,
+      dial() { placeDial(clock.hour()); },
+      light(minute, day) {
+        if (helloT.length) helloDone();
+        clock.pretendNow(minute);
+        placeDial(clock.hour());
+        at = null; hours.mark();
+        if (pal === 'daily') holdPalette(paletteOf(day));
+      },
+      home() {
+        const d = new Date();
+        clock.pretendNow(d.getHours() * 60 + d.getMinutes());
+        placeDial(clock.hour());
+        if (pal === 'daily') holdPalette(null);
+      },
+    }));
+    // the clouds of 1 January (dev-nacre.ts). ?day=01-01 (as on the day), ?nacre=on|off, ?light=dusk|dawn, ?nacreseed=3
+    // 31 May's clouds and light (dev-gift.ts)
+    void import('./dev-gift').then(({ mountGift }) => mountGift({ q: devQ, row, keep }));
+    // the shooting stars (dev-meteors.ts). ?met=old|new|none|PER…, &on=2027-08-12 (the evening), &h=22:00, &hurry=6
+    void import('./dev-meteors').then(({ mountMeteors }) => mountMeteors({ q: devQ, row, keep, clear() { if (helloT.length) helloDone(); }, dial() { placeDial(clock.hour()); } }));
+    void import('./dev-nacre').then(({ mountNacre }) => mountNacre({ q: devQ, row, keep, dial() { placeDial(clock.hour()); } }));
+  }
   const speed = wx.add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
   // a little breeze (breeze.ts): brush the mouse, or a finger, across the clouds
   choose('breeze', [['on', 'on'], ['off', 'off']], () => (breeze.on ? 'on' : 'off'), (k) => { breeze.on = k === 'on'; keep('breeze', k); });
