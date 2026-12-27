@@ -11,6 +11,7 @@ import { paletteOf, thaiDay, type PaletteId } from './daily';
 import { createFirstLight } from './nacreous';
 import { forceEvening, isFullMoonNight, isGiftDay, isMissionDay, isSpecialNight } from './nights';
 import { moonSky } from './moonlight';
+import { LEAST, leastOf, makeStar, nextGap as meteorGap, pairNow, pickShower, review, tonightAt, type Look } from './meteors';
 import { recolour } from './palettes';
 import { createQuiet, type Quiet, type QuietEnv } from './quiet';
 import { createDaylight, type DayEnv } from './daylight';
@@ -253,8 +254,9 @@ const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matc
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 // ───────── ordinary nights and special nights (nights.ts) ─────────
-// An ordinary night has the odd shooting star, a surprise ("oh, a shooting star!"); a special night has a little magic:
-// more of them, sometimes two together, in white, champagne and mint.
+// An ordinary night has the odd shooting star, a surprise ("oh, a shooting star!"), and the seasons of the real meteor
+// showers come and go in between (meteors.ts); a night of our own (nights.ts) has a little magic instead:
+// more of them, sometimes two together, in white, champagne and mint. Only one of the two runs at a time.
 // ───────── the first shooting star of the night follows the day's words ─────────
 // page.ts tells the sky when a phase line comes in, when it starts to fade out, or when something else cut it short.
 // The first star of the night waits for that fade, so the eye goes from the words straight on to the star.
@@ -308,6 +310,8 @@ interface Shoot {
   /** caught: real ms since the tap, and how fast its life runs during the wink (< 1 if caught late, so the wink is seen whole) */
   caught?: number; rate?: number;
   tint: Tint;
+  /** one of a meteor shower (meteors.ts) */
+  look?: Look;
 }
 
 export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[]) {
@@ -329,31 +333,49 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   let nextShoot = Infinity; // set when the sky turns properly dark
   let wasDark = false;
   let firstPending = true; // the first star of this dark sky hasn't gone yet
+  let lastShoot = -Infinity; // when the last one started
+  let least = LEAST; // …and how long the sky stays quiet from there, at the very least
+  /** a night of our own: it keeps its own shooting stars, and the showers wait */
+  const ours = () => (import.meta.env.DEV && review.old ? review.old() : isSpecialNight());
+  const before = () => import.meta.env.DEV && !!review.old;
   onPhase = (state) => {
     if (!firstPending) return;
     const now = performance.now();
-    nextShoot = state === 'in' ? now + PHASE_WAIT : state === 'out' ? now + PHASE_FOLLOW : now + firstGap(isSpecialNight());
+    nextShoot = state === 'in' ? now + PHASE_WAIT : state === 'out' ? now + PHASE_FOLLOW : now + firstGap(ours());
   };
   const pending: { at: number; sh: Shoot }[] = []; // the second of a pair, a breath behind the first
   // random gaps, so the sky never feels like it keeps a timetable
   const firstGap = (special: boolean) => (special ? rand(3000, 6000) : rand(8000, 15000));
-  const nextGap = (special: boolean) => (special ? rand(6000, 14000) : rand(25000, 45000));
+  const nextGap = (special: boolean) => (special ? rand(6000, 14000) : before() ? rand(25000, 45000) : rand(40000, 90000));
+  /** the showers active at this moment (never in the way: if anything goes wrong, it's an ordinary night) */
+  const showers = () => {
+    try {
+      if (import.meta.env.DEV && review.only) return review.only === 'none' ? [] : tonightAt(review.at ?? Date.now(), clock.hour()).filter((t) => t.shower.id === review.only).concat(review.held ?? []).slice(0, 1);
+      return tonightAt(import.meta.env.DEV ? review.at ?? Date.now() : Date.now(), clock.hour());
+    } catch { return []; }
+  };
+  const quietFor = (all = showers(), pair = false) => {
+    let ms = 0;
+    try { ms = meteorGap(all, pair); } catch { /* an ordinary night, then */ }
+    if (!(ms >= LEAST)) ms = nextGap(false);
+    return import.meta.env.DEV && review.hurry > 1 ? ms / review.hurry : ms;
+  };
   const WINK = 900; // the caught star's wink, ms
   // a tap anywhere along a live shooting star (its head or the trail behind it) catches it; generous for fingers
   catchShoot = (px, py, peek = false) => {
     for (const sh of shoots) {
-      if (sh.caught !== undefined) continue; // each one carries one wish
+      if (sh.caught !== undefined || sh.life > sh.travel + sh.melt) continue; // each one carries one wish (and a train is only its light)
       const pos = (u: number) => {
         const k = Math.sin((Math.min(1, Math.max(0, u)) * Math.PI) / 2);
         return [sh.x + sh.dx * k, sh.y + sh.dy * k];
       };
       const u = sh.life / sh.travel;
       const [hx, hy] = pos(u);
-      const [tx, ty] = pos(Math.min(u, 1) - 0.3);
+      const [tx, ty] = pos(Math.min(u, 1) - (sh.look?.length ?? 0.3));
       // distance from the tap to the head–tail segment
       const vx = hx - tx, vy = hy - ty, len2 = vx * vx + vy * vy || 1;
       const t = Math.max(0, Math.min(1, ((px - tx) * vx + (py - ty) * vy) / len2));
-      if (Math.hypot(px - (tx + vx * t), py - (ty + vy * t)) < 40) {
+      if (Math.hypot(px - (tx + vx * t), py - (ty + vy * t)) < (sh.look?.reach ?? 40)) {
         const rem = sh.travel + sh.melt - sh.life;
         // caught late (it would be gone before the 0.9 s wink ends): slow its life a little during the wink
         const rate = Math.min(1, Math.max(0.25, (rem - 250) / WINK));
@@ -772,6 +794,39 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   }
 
   /** a four-point sparkle with a soft glow */
+  /** what a shower's star leaves along its way: a thin train that widens as it fades, or a glint or two */
+  function alongTheWay(sh: Shoot, look: Look, at: (u: number) => number[], u: number, m: number, stars: number) {
+    const [r, g, b] = sh.tint.tail;
+    for (const k of look.glints) { // each one winks once, a moment after the head has gone by
+      const e = (u - k) * sh.travel / 700;
+      if (e <= 0 || e >= 1) continue;
+      const [x, y] = at(k), a = Math.sin(Math.PI * e) ** 2 * stars * look.light * 0.7;
+      ctx.fillStyle = `rgba(${r},${g},${b},${a})`;
+      ctx.beginPath();
+      ctx.arc(x, y + 5 * e, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (!look.train || u < 0.4) return;
+    const old = Math.min(1, Math.max(0, (sh.life - sh.travel) / (sh.melt + look.train)));
+    const a = 0.3 * smooth(Math.min(1, (u - 0.4) / 0.6)) * (1 - smooth(old)) * stars;
+    if (a < 0.003) return;
+    const [x0, y0] = at(0.36), [x1, y1] = at(Math.min(u, 0.9)), d = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const bend = look.sag * old, qx = (x0 + x1) / 2 - ((y1 - y0) / d) * bend * 2, qy = (y0 + y1) / 2 + ((x1 - x0) / d) * bend * 2;
+    ctx.lineCap = 'round';
+    for (const [w, k] of [[1.1 + 1.4 * old, 1], [3 + 5 * old, 0.28]]) {
+      const lg = ctx.createLinearGradient(x0, y0, x1, y1);
+      lg.addColorStop(0, `rgba(${r},${g},${b},0)`);
+      lg.addColorStop(0.55, `rgba(${r},${g},${b},${a * k})`);
+      lg.addColorStop(0.8, `rgba(${r},${g},${b},${a * k * 0.8})`);
+      lg.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.strokeStyle = lg;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(qx, qy, x1, y1);
+      ctx.stroke();
+    }
+  }
   function twinkle(x: number, y: number, r: number, a: number, spin: number) {
     if (r < 0.2 || a < 0.01) return;
     ctx.save();
@@ -882,23 +937,33 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     const dark = !still && s.stars > 0.7;
     if (dark && !wasDark) {
       firstPending = true;
-      nextShoot = Math.min(nextShoot, now + (phaseShowing ? PHASE_WAIT : firstGap(isSpecialNight())));
+      nextShoot = Math.min(nextShoot, now + (phaseShowing ? PHASE_WAIT : firstGap(ours())));
     }
     if (!dark) { nextShoot = Infinity; pending.length = 0; }
     wasDark = dark;
     if (dark) {
+      const special = ours();
+      // back after a while away: nothing to catch up on, the waiting simply starts over
+      if (away && now > nextShoot && !special && !before()) nextShoot = now + (firstPending ? firstGap(false) : quietFor());
       // don't pull the eye away while a constellation's line is being drawn: wait a moment
       // (only until its line is drawn, then a short breath: a long push kept making the first one late)
       if (now > nextShoot && constellations.drawing) nextShoot = now + rand(300, 900);
-      if (now > nextShoot) {
-        const special = isSpecialNight();
+      // one at a time: the last one is all gone (its tail and its train too), and a while has passed since it started
+      const mayGo = special || before() || (!shoots.length && !pending.length && now - lastShoot >= (import.meta.env.DEV && review.hurry > 1 ? 0 : least));
+      if (now > nextShoot && mayGo) {
+        const all = special || before() ? [] : showers();
+        let star: ReturnType<typeof makeStar> | null = null, twin: typeof star = null;
+        try {
+          const t = import.meta.env.DEV && review.only ? all[0] ?? null : all.length ? pickShower(all, firstPending) : null;
+          if (t) { star = makeStar(t.shower, W, H); if (pairNow(t)) twin = makeStar(t.shower, W, H, star); }
+        } catch { star = twin = null; }
         const fromLeft = Math.random() < 0.5;
         const dist = rand(0.24, 0.34) * Math.max(W, 700);
         const ang = rand(0.3, 0.55);
         const pick = () => (special ? SPECIAL_TINTS[Math.floor(Math.random() * SPECIAL_TINTS.length)] : CREAM);
         // a special night, now and then: a second one close by, almost side by side, a breath behind (set colours)
         const pair = special && Math.random() < 0.3 ? pairTints() : null;
-        const first: Shoot = {
+        const first: Shoot = star ? { ...star, life: 0 } : {
           x: fromLeft ? rand(0.05, 0.45) * W : rand(0.55, 0.95) * W,
           y: rand(0.05, 0.32) * H,
           dx: (fromLeft ? 1 : -1) * Math.cos(ang) * dist,
@@ -910,6 +975,10 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         };
         shoots.push(first);
         firstPending = false;
+        lastShoot = now;
+        least = all.length ? leastOf(all) : LEAST;
+        if (twin) pending.push({ at: now + rand(180, 650), sh: { ...twin, life: 0 } });
+        if (import.meta.env.DEV) review.log.push({ at: now, id: star?.look.id ?? (special ? 'ours' : '-'), pair: !!(pair || twin), train: !!star?.look.train });
         if (pair) {
           const a2 = ang + rand(-0.04, 0.04);
           const d2 = dist * rand(0.75, 0.95);
@@ -928,18 +997,19 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
             },
           });
         }
-        nextShoot = now + nextGap(special);
+        nextShoot = now + (special || before() ? nextGap(special) : quietFor(all, !!twin));
       }
       for (let i = pending.length - 1; i >= 0; i--) {
         if (now >= pending[i].at) shoots.push(pending.splice(i, 1)[0].sh);
       }
     }
+    if (import.meta.env.DEV) review.most = Math.max(review.most, shoots.length);
     for (let i = shoots.length - 1; i >= 0; i--) {
-      const sh = shoots[i];
+      const sh = shoots[i], look = sh.look;
       if (sh.caught !== undefined) sh.caught += dt;
       const winking = sh.caught !== undefined && sh.caught < WINK;
       sh.life += dt * (winking ? sh.rate ?? 1 : 1);
-      if (sh.life >= sh.travel + sh.melt && !winking) { shoots.splice(i, 1); continue; } // never cut off mid-wink
+      if (sh.life >= sh.travel + sh.melt + (look?.train ?? 0) && !winking) { shoots.splice(i, 1); continue; } // never cut off mid-wink
       // the head glides with a gentle ease-out
       const at = (u: number) => {
         const v = Math.min(1, Math.max(0, u));
@@ -958,18 +1028,28 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       const flare = t < 120 || t >= WINK ? 0 : t < 280 ? 1 - (1 - (t - 120) / 160) ** 2 : t < 450 ? 1 : 1 - smooth((t - 450) / 450);
       // during the wink it shows whole, even if it was caught while melting
       const winkVis = t < 0 ? 0 : t < WINK ? 1 : 1 - smooth(Math.min(1, (t - WINK) / 300));
-      const [tx, ty] = at(Math.min(u, 1) - 0.3 * (1 + 0.2 * c) * (1 - m)); // tail ~20% longer when caught
+      const [tx, ty] = at(Math.min(u, 1) - (look?.length ?? 0.3) * (1 + 0.2 * c) * (1 - m)); // tail ~20% longer when caught
       const fadeIn = Math.min(1, u / 0.12);
-      const tailA = Math.min(1, fadeIn * (1 - smooth(m)) * s.stars * (1 + 0.4 * c));
+      const light = look?.light ?? 1;
+      const tailA = Math.min(1, fadeIn * (1 - smooth(m)) * s.stars * (1 + 0.4 * c) * light);
+      if (look && s.stars > 0.01) alongTheWay(sh, look, at, u, m, s.stars);
       if (tailA > 0.003 && Math.hypot(hx - tx, hy - ty) > 0.5) {
         const lg = ctx.createLinearGradient(hx, hy, tx, ty);
         // its own colour; caught, it warms to champagne white with a touch of gold
         const [tr, tg, tb] = sh.tint.tail.map((v, k) => Math.round(v + (CAUGHT_TAIL[k] - v) * c));
-        lg.addColorStop(0, `rgba(${tr},${tg},${tb},${tailA * 0.9})`);
-        lg.addColorStop(0.35, `rgba(${tr},${tg - 6},${tb - 10},${tailA * 0.4})`);
-        lg.addColorStop(1, `rgba(${tr},${tg - 6},${tb - 10},0)`);
+        if (look) { // white where it leaves the head, then the shower's own colour
+          const [wr, wg, wb] = sh.tint.core;
+          lg.addColorStop(0, `rgba(${wr},${wg},${wb},${tailA * 0.92})`);
+          lg.addColorStop(0.16, `rgba(${tr},${tg},${tb},${tailA * 0.72})`);
+          lg.addColorStop(0.5, `rgba(${tr},${tg},${tb},${tailA * 0.3})`);
+          lg.addColorStop(1, `rgba(${tr},${tg},${tb},0)`);
+        } else {
+          lg.addColorStop(0, `rgba(${tr},${tg},${tb},${tailA * 0.9})`);
+          lg.addColorStop(0.35, `rgba(${tr},${tg - 6},${tb - 10},${tailA * 0.4})`);
+          lg.addColorStop(1, `rgba(${tr},${tg - 6},${tb - 10},0)`);
+        }
         ctx.strokeStyle = lg;
-        ctx.lineWidth = 1.4 + 0.5 * c;
+        ctx.lineWidth = (look?.width ?? 1.4) + 0.5 * c;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(hx, hy);
@@ -977,7 +1057,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         ctx.stroke();
       }
       // a soft, peachy-white head; it lingers a breath longer than the tail
-      const headA = Math.max(fadeIn * (1 - smooth(Math.min(1, m * 1.15))), winkVis) * s.stars;
+      const headA = Math.max(fadeIn * (1 - smooth(Math.min(1, m * 1.15))), winkVis) * s.stars * Math.min(1, light);
       if (headA > 0.003) {
         if (c > 0) {
           // outer halo: soft pale gold, 22–28 px
@@ -1000,7 +1080,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
           ctx.fill();
         }
         // the head; caught, its core grows to 1.8× in warm white #FFFCF3
-        const r = 5.5 * (1 + 0.8 * c);
+        const r = 5.5 * (look?.head ?? 1) * (1 + 0.8 * c);
         const glow = ctx.createRadialGradient(hx, hy, 0, hx, hy, r);
         const [cr, cg, cb] = sh.tint.core, [mr, mg, mb] = sh.tint.mid.map((v, k) => Math.round(v + (CREAM.mid[k] - v) * c));
         glow.addColorStop(0, c > 0 ? `rgba(255,252,243,${Math.min(1, headA * (1 + 0.3 * c))})` : `rgba(${cr},${cg},${cb},${headA})`);
@@ -1198,7 +1278,9 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     return { cover: +(sum / (d.length / 4) / 255).toFixed(3), solid: +(solid / (d.length / 4)).toFixed(3), a: clouds.map((c) => +c.a.toFixed(2)), x: clouds.map((c) => Math.round(c.x)) };
   };
   // local preview only (never in the built site): window.__shoot() sends a shooting star now
-  if (import.meta.env.DEV) (window as unknown as { __shoot: () => void }).__shoot = () => { nextShoot = 0; };
+  if (import.meta.env.DEV) (window as unknown as { __shoot: () => void }).__shoot = () => { nextShoot = 0; lastShoot = -Infinity; };
+  // …and __wait() starts the waiting over (back from the faster waiting)
+  if (import.meta.env.DEV) (window as unknown as { __wait: () => void }).__wait = () => { if (Number.isFinite(nextShoot)) nextShoot = performance.now() + quietFor(); };
   if (import.meta.env.DEV) (window as unknown as { __shootAt: unknown }).__shootAt = (x: number, y: number) => catchShoot(x, y, true);
   if (import.meta.env.DEV) (window as unknown as { __shoots: unknown }).__shoots = shoots;
   // local preview only: window.__night('12-24') pretends tonight is that evening (MM-DD); null = the real date

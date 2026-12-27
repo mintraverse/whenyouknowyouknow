@@ -2006,6 +2006,8 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
   // the clouds of 1 January (dev-nacre.ts). ?day=01-01 (as on the day), ?nacre=on|off, ?light=dusk|dawn, ?nacreseed=3
   // 31 May's clouds and light (dev-gift.ts)
   void import('./dev-gift').then(({ mountGift }) => mountGift({ q: devQ, row, keep }));
+  // the shooting stars (dev-meteors.ts). ?met=old|new|none|PER…, &on=2027-08-12 (the evening), &h=22:00, &hurry=6
+  void import('./dev-meteors').then(({ mountMeteors }) => mountMeteors({ q: devQ, row, keep, clear() { if (helloT.length) helloDone(); }, dial() { placeDial(clock.hour()); } }));
   void import('./dev-nacre').then(({ mountNacre }) => mountNacre({ q: devQ, row, keep, dial() { placeDial(clock.hour()); } }));
   const speed = wx.add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
   // a little breeze (breeze.ts): brush the mouse, or a finger, across the clouds

@@ -4,9 +4,9 @@
  */
 import { isDay, thaiDay } from './daily';
 
-// the peak nights of the big meteor showers (approximate), the night of the mission log (15 Dec),
-// Christmas Eve and Christmas night, and New Year's Eve
-const SPECIAL_NIGHTS = new Set(['01-03', '04-22', '05-05', '08-12', '10-21', '11-17', '12-13', '12-14', '12-15', '12-24', '12-25', '12-31']);
+// the nights of our own: the mission log (15 Dec), Christmas Eve and Christmas night, and New Year's Eve. They keep their
+// own shooting stars; the real meteor showers have seasons now (meteors.ts) and wait while one of these is on
+const SPECIAL_NIGHTS = new Set(['12-15', '12-24', '12-25', '12-31']);
 const CHRISTMAS_NIGHTS = new Set(['12-24', '12-25']);
 
 /** the evening this night belongs to, as MM-DD */
@@ -21,7 +21,8 @@ let forced: string | null = null;
 export const forceEvening = (mmdd: string | null) => { forced = mmdd; };
 const tonight = () => forced ?? evening();
 
-export const isSpecialNight = () => SPECIAL_NIGHTS.has(tonight());
+/** (15 Dec begins at midnight, like its greeting; the other nights at dusk) */
+export const isSpecialNight = () => SPECIAL_NIGHTS.has(tonight()) || isMissionDay();
 export const isChristmasNight = () => CHRISTMAS_NIGHTS.has(tonight());
 
 // ───────── the calendar date (not the night): 25 December, 00:00–23:59 ─────────
