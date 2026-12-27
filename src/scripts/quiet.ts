@@ -18,7 +18,9 @@ interface PuffLike extends Drift { px: number; py: number; r: number; a: number;
 interface CloudLike { puffs: PuffLike[]; sprite: HTMLCanvasElement; x: number; y: number; w: number; h: number; speed: number; awake?: boolean; live?: { c: HTMLCanvasElement };
   /** a group of another kind (formations.ts): how thick it is, small, and how well each light suits it */
   form?: { map?: HTMLCanvasElement; suit: Record<Kind, number> } }
-export interface QuietEnv { W: number; H: number; s: SkyState; clouds: CloudLike[]; there: (c: CloudLike) => number; still: boolean }
+export interface QuietEnv { W: number; H: number; s: SkyState; clouds: CloudLike[]; there: (c: CloudLike) => number; still: boolean;
+  /** the day has sunlight of its own (daylight.ts): no new shafts from here, only the golden lining */
+  lit?: boolean }
 type Kind = 'rays' | 'lining';
 
 /** how strong the light is: the shafts, and the glow on the edge they slip out from under; the lining, and the haze behind
@@ -183,7 +185,7 @@ export function createQuiet(seedFrom = 0) {
     wait -= dt;
     if (wait > 0) return;
     const kind = kindAt(e.s.hour);
-    if (!kind || !begin(e, kind, Math.floor(luck() * 1e9))) rest();
+    if (!kind || (e.lit && kind === 'rays') || !begin(e, kind, Math.floor(luck() * 1e9))) rest();
   }
   function stop() {
     now = null;

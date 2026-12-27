@@ -19,7 +19,19 @@
 import { drift, PAD, kept, type Drift } from './breeze';
 import type { CloudWeather, RGB, SkyState } from './sky';
 import { boxOf, lay as layDown, NONE, reachOf, roomFor, sheetFor, type Room } from './sheet';
-import { shareNow, skyTime, type Kind } from './timeline';
+import { isGiftDay } from './nights';
+import { shareNow as shareOfUsual, skyTime, type Kind as Usual } from './timeline';
+import { drawRolls, lean, type Living } from './undulatus';
+/** the five of the timeline, and the rolls of 31 May (undulatus.ts), which have a day instead of hours */
+type Kind = Usual | 'undulatus';
+/** 31 May: how many of the usual ones are left (× the usual number) while the rolls have the sky. They come in their own
+ *  hours as ever, only fewer: those of the same height and a pattern of their own step back the most, the low ones only
+ *  make a little room */
+const GIVE: Record<Usual, number> = { altocumulus: 0.36, cirrocumulus: 0.4, stratocumulus: 0.62, cirrus: 0.66, cumulus: 0.72 };
+/** …and how many rolls there may be */
+const ROLLS: Record<CloudWeather, number> = { clear: 2, partly: 2, cloudy: 3, rain: 2 };
+/** the same height as the rolls: one wind for all of them, so they never slide over each other */
+const level = (k: Kind) => k === 'undulatus' || k === 'altocumulus' || k === 'cirrocumulus';
 
 /** a cloud's own part in the timeline (cumulus is our own sky as it always was: it needs only this from here) */
 export interface Turn {
@@ -42,7 +54,7 @@ export interface FormCloud extends Turn {
     /** at rest a cloud is one picture; while a breeze moves it, it's these softly overlapping pieces of it */
     pieces?: Sheet[];
     /** how thick it is, small, for the Quiet Moment; and how well each light suits it (0 = never) */
-    map?: Sheet; suit: { rays: number; lining: number };
+    map?: Sheet; living?: Living; suit: { rays: number; lining: number };
   };
 }
 /** full = the whole of it; far = small and faint; scrap = what's left of one */
@@ -118,9 +130,9 @@ function melt(p: Pen, r: Dice, w: number, h: number, n: number, much: number, wi
 const canvasOf = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; };
 
 // ───────── how each kind is drawn ─────────
-interface Drawn { sprite: Sheet; under?: Sheet; top?: Sheet; shade?: Sheet; map?: Sheet }
+interface Drawn { living?: Living; sprite: Sheet; under?: Sheet; top?: Sheet; shade?: Sheet; map?: Sheet }
 /** s = the sky's scale (a phone's clouds are smaller), k = pixels per px */
-type Draw = (r: Dice, w: number, h: number, s: number, k: number, role: Role) => Generator<void, Drawn>;
+type Draw = (r: Dice, w: number, h: number, s: number, k: number, role: Role, parted?: boolean) => Generator<void, Drawn>;
 
 /** feather clouds: tufts of silk, each a fan of fine threads that sweep, spread, and come apart at the ends */
 const cirrus: Draw = function* (r, w, h, s, k, role) {
@@ -456,6 +468,7 @@ export const KINDS: Record<Exclude<Kind, 'cumulus'>, KindOf> = {
   cirrocumulus: { draw: cirrocumulus, many: [3.6, 2.7], wide: [500, 800], tall: [0.36, 0.5], where: [0.02, 0.44], speed: 3.2, far: 0.25, scrap: 0.25, breeze: 0.55, suit: { rays: 0, lining: 0 }, under: 0, top: 0, a: 0.8 },
   altocumulus: { draw: altocumulus, many: [3, 2.2], wide: [490, 770], tall: [0.36, 0.48], where: [0.03, 0.48], speed: 4.2, far: 0.25, scrap: 0.22, breeze: 0.8, suit: { rays: 0.75, lining: 0.85 }, under: 1, top: 1, a: 0.91 },
   stratocumulus: { draw: stratocumulus, many: [2.8, 2], wide: [580, 860], tall: [0.26, 0.35], where: [0.02, 0.46], speed: 4.6, far: 0.2, scrap: 0.2, breeze: 0.8, suit: { rays: 0.85, lining: 0.85 }, under: 1, top: 1, a: 0.83 },
+  undulatus: { draw: drawRolls, many: [2, 2], wide: [880, 1320], tall: [0.36, 0.48], where: [-0.05, 0.24], speed: 3.2, far: 0.45, scrap: 0.35, breeze: 0.6, suit: { rays: 0.6, lining: 0.6 }, under: 0.95, top: 1, a: 0.92 }, // (31 May only)
 };
 type Drawable = keyof typeof KINDS;
 const ALL = Object.keys(KINDS) as Drawable[];
@@ -480,18 +493,51 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
   let sets = new Map<Drawable, FormCloud[]>();
   let size = 0, high = 0, seen = NaN, moves = 0, was: CloudWeather | null = null, hold = 0, fresh = true;
   let luck = dice(seedFrom ? seedFrom * 7919 + 11 : Math.floor(Math.random() * 1e9));
-  const blowFrom = (n: number) => { const d = dice(n); wind = (d() < 0.5 ? -1 : 1) * lerp(0.42, 0.8, d()); };
+  const blowFrom = (n: number) => { const d = dice(n); wind = (d() < 0.5 ? -1 : 1) * lerp(0.42, 0.8, d()); lean.side = wind < 0 ? -1 : 1; };
   blowFrom(seedFrom ? seedFrom * 131 + 7 : Math.floor(Math.random() * 1e9));
   let clouds: FormCloud[] = []; // the groups there are now
   let hurry = false;
   const between = (a: number, c: number) => a + luck() * (c - a);
   const scaleOf = (W: number) => clamp(W / 1200, 0.55, 1.25);
 
+  /** 31 May: is it that day now, and how far the usual clouds have made room (0…1). Abroad the day may turn in Thailand
+   *  while it's light: then the rolls come drifting in, and at the end melt away, like everything else up here */
+  let gift = false, room = 0, spoilt = false;
+  const shareNow = (kind: Kind, t: number) => (kind === 'undulatus' ? +(gift && isGiftDay(t)) : shareOfUsual(kind, t));
+  const making = (kind: Usual) => lerp(1, GIVE[kind], room);
+  /** how much of the sky's width one whole group takes (0…1: how big it happens to be). Mostly a quarter to not quite a half,
+   *  now and then a little more; the very biggest is always two, with open sky between them. A phone sees the same rolls
+   *  from closer by, so there a group takes more of it */
+  function widthOf(die: number, W: number) {
+    const wide = ramp(W, 500, 1100), own = 0.68; // (a cloud's own box is wider than what you see of it)
+    const [from, to, t] = die < 0.72 ? [[0.52, 0.27], [0.86, 0.44], die / 0.72] as const : die < 0.88 ? [[0.86, 0.44], [1, 0.55], (die - 0.72) / 0.16] as const : [[1.05, 0.62], [1.2, 0.74], (die - 0.88) / 0.12] as const;
+    return { w: (lerp(lerp(from[0], to[0], t), lerp(from[1], to[1], t), wide) * Math.min(W, 1900)) / own, parted: die >= 0.88 || (die >= 0.72 && die % 0.02 < 0.01) };
+  }
+  /** now and then a whole field of rolls, now and then only a corner of one, or a few small ripples far away */
+  let first = true, mood: 'whole' | 'edge' | 'distant' = 'whole';
+  function planRolls(rank: number): Job {
+    const { W, H, dpr } = lent(), K = KINDS.undulatus, s = scaleOf(W), die = luck();
+    if (rank === 0 && first) mood = die < 0.5 ? 'whole' : die < 0.78 ? 'edge' : 'distant';
+    const role: Role = rank === 0 ? (first ? (mood === 'distant' ? 'far' : 'full') : die < 0.66 ? 'full' : die < 0.84 ? 'far' : 'scrap') : die < 0.2 ? 'full' : die < 0.62 ? 'far' : 'scrap';
+    if (rank === 0) first = false;
+    const depth = role === 'far' ? between(0.4, 0.62) : role === 'scrap' ? between(0.5, 0.78) : between(0.9, 1.08);
+    const big = luck(), tall = between(...K.tall), whole = role === 'full' ? widthOf(big, W) : null;
+    const w = whole ? whole.w : lerp(...K.wide, big) * s * depth, h = w * (whole ? tall * lerp(1.3, 1, ramp(big, 0.3, 0.9)) : tall);
+    // (whole ones by the height of their middle: however big, they hang in the same part of the sky)
+    const y = whole ? between(...K.where) * H + Math.max(0, 250 * s - h / 2) : between(0, role === 'far' ? 0.44 : 0.34) * H;
+    const seed = Math.floor(luck() * 1e9);
+    return {
+      w, h, y, role, base: role === 'far' ? between(0.72, 0.9) : between(0.9, 1), speed: K.speed * s,
+      gap: (rank === 0 ? between(0.02, 0.3) : luck() < 0.4 ? between(0.4, 1.1) : 0.3 * luck()) * W,
+      draw: K.draw(dice(seed), w, h, s * lerp(1, depth, 0.75), Math.min(dpr, 1), role, whole?.parted),
+    };
+  }
   /** what the next one of a kind will be like: how big, how high, how much of it is left */
   function plan(kind: Drawable, rank: number): Job {
     const { W, H, dpr } = lent(), K = KINDS[kind], s = scaleOf(W), dieRole = luck();
     // the first is the one you'd notice; the others may be anything
     const role: Role = rank === 0 && dieRole < 0.8 ? 'full' : dieRole < K.far ? 'far' : dieRole < K.far + K.scrap ? 'scrap' : 'full';
+    if (kind === 'undulatus') return planRolls(rank);
     const y = lerp(K.where[0], K.where[1], role === 'far' ? 0.45 + 0.55 * luck() : luck()) * H;
     const depth = lerp(1.06, 0.8, y / (H * 0.6)) * (role === 'far' ? between(0.56, 0.74) : role === 'scrap' ? between(0.58, 0.8) : 1);
     const w = between(...K.wide) * s * depth, h = w * between(...K.tall);
@@ -505,13 +551,27 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
   }
   /** a few strokes of whatever is waiting to be drawn, never long enough to hold up a frame */
   const jobs: { c: FormCloud; job: Job }[] = [];
-  function work(budget: number) {
+  function work(budget: number, still: boolean) {
     const till = performance.now() + budget;
     while (jobs.length) {
-      const { job } = jobs[0], one = job.draw.next();
+      const { c, job } = jobs[0];
+      let one: IteratorResult<void, Drawn>;
+      try { one = job.draw.next(); } catch (e) { jobs.shift(); spoil(c, e); return; }
       if (one.done) { job.done = one.value; jobs.shift(); if (!hurry) return; } // (the finished picture still has to reach the screen)
       if (!hurry && performance.now() >= till) return;
     }
+    if (hurry || still) return;
+    // nothing else to draw: a little of what the rolls will be in a few minutes
+    const calm = Math.min(till, performance.now() + 1.5 * (import.meta.env.DEV && skyTime.rate > 1 ? 5 : 1));
+    for (const c of sets.get('undulatus') ?? []) while (c.on && c.form.living && performance.now() < calm) {
+      try { if (!c.form.living.work()) break; } catch (e) { c.form.living = undefined; if (import.meta.env.DEV) throw e; } // (they simply stop changing)
+    }
+  }
+  /** the rolls are there one day a year: should anything ever go wrong with them, the sky goes on without */
+  function spoil(c: FormCloud, e: unknown) {
+    if (import.meta.env.DEV || c.form.kind !== 'undulatus') throw e;
+    spoilt = true;
+    c.form.next = undefined;
   }
   const imagine = (c: FormCloud) => { c.form.next = plan(c.form.kind as Drawable, c.form.rank); };
   /** …and it's put in line to be drawn, once it's sure to be needed */
@@ -521,7 +581,7 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
     const f = c.form;
     for (const n of [c.sprite, c.live?.c, f.under, f.top, f.shade, f.map, ...(f.pieces ?? [])]) if (n) n.width = n.height = 1;
     Object.assign(c, { sprite: undefined, shadow: undefined, live: undefined, puffs: [], stirred: false, awake: false });
-    Object.assign(f, { under: undefined, top: undefined, shade: undefined, map: undefined, pieces: undefined, ink: [] });
+    Object.assign(f, { living: undefined, under: undefined, top: undefined, shade: undefined, map: undefined, pieces: undefined, ink: [] });
   }
   /** it has left, and stays away for now */
   function rest(c: FormCloud) {
@@ -539,7 +599,7 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
     for (let v = 0; v < ny; v++) for (let u = 0; u < nx; u++)
       puffs.push({ ...drift(), px: (u / (nx - 1)) * j.w, py: (v / (ny - 1)) * j.h, r: j.w / (nx - 1), a: 1, sx: j.h / (ny - 1), bite: false, calm: 0.9 + ((u * 7 + v * 13) % 10) * 0.03, light: K.breeze * (0.85 + ((u * 3 + v * 11) % 10) * 0.03) });
     Object.assign(c, { w: j.w, h: j.h, y: j.y, speed: j.speed, sprite: d.sprite, shadow: d.sprite, puffs, live: undefined, stirred: false, awake: false });
-    Object.assign(c.form, { base: j.base, role: j.role, under: d.under, top: d.top, shade: d.shade, map: d.map, ink: [], pieces: undefined, next: undefined });
+    Object.assign(c.form, { living: d.living, base: j.base, role: j.role, under: d.under, top: d.top, shade: d.shade, map: d.map, ink: [], pieces: undefined, next: undefined });
   }
 
   const build = (kind: Drawable): FormCloud[] => {
@@ -557,6 +617,25 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
     imagine(c);
     const j = c.form.next!;
     Object.assign(c, { w: j.w, h: j.h, y: j.y });
+    if (gift && level(c.form.kind)) {
+      // 31 May: anywhere it happens to be, also behind the words. A corner of one: a quarter to a half of it is in sight
+      const near = [...(sets.get('undulatus') ?? []), ...others].filter((o) => o !== c && o.on);
+      // (a picture's outer tenth is empty)
+      const over = (at: number, o: FormCloud) => (Math.max(0, Math.min(at + j.w * 0.9, o.x + o.w * 0.9) - Math.max(at + j.w * 0.1, o.x + o.w * 0.1)) / j.w) * (Math.max(0, Math.min(j.y + j.h * 0.9, o.y + o.h * 0.9) - Math.max(j.y + j.h * 0.1, o.y + o.h * 0.1)) / j.h);
+      let best = 1e9, x = 0;
+      for (let t = 0; t < 14; t++) {
+        const part = between(0.28, 0.5), left = luck() < 0.6;
+        const at = c.form.kind === 'undulatus' && c.form.rank === 0 ? (mood === 'edge' ? (left ? -j.w * (1 - part) : W - j.w * part) : between(Math.min(0.02 * W, W * 0.5 - j.w * 0.62), Math.max(W * 0.98 - j.w, W * 0.5 - j.w * 0.38))) : between(-j.w * 0.9, W * 0.9);
+        let bad = 0;
+        for (const o of near) bad += over(at, o);
+        if (bad < best) { best = bad; x = at; }
+        if (bad < 0.03) break;
+      }
+      // no room for it up there now: it comes in later, behind them
+      if (best > 0.05 && !(c.form.kind === 'undulatus' && c.form.rank === 0)) x = Math.min(0, ...near.map((o) => o.x + o.w * 0.1)) - j.w * 0.95;
+      c.x = x;
+      return;
+    }
     for (let t = 0; t < 10; t++) {
       c.x = c.form.rank % 2 ? between(-j.w * 1.2, W * 1.04) : between(-j.w * 0.45, W - j.w * 0.5);
       const met = others.some((o) => o !== c && o.on && Math.hypot(((o.x + o.w / 2 - c.x - c.w / 2) / (o.w + c.w)) * 2, ((o.y + o.h / 2 - c.y - c.h / 2) / (o.h + c.h)) * 2) < 0.8);
@@ -576,6 +655,20 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
     if (c.p === 1 && c.pace > 0) c.pace = 0;
   }
   const HELLO = 1800, BYE = 2500, SLOW = 40000, LATE = 8 * 60000, MELT = 120000; // ms
+
+  // 31 May: clouds of the same height come in one behind the other, never one through the other
+  const queueUp = (c: FormCloud) => {
+    if (!gift || !level(c.form.kind)) return;
+    const near: FormCloud[] = [];
+    for (const [k, all] of sets) if (level(k)) for (const o of all) if (o !== c && o.on && o.sprite && o.y + o.h * 0.1 < c.y + c.h * 0.9 && o.y + o.h * 0.9 > c.y + c.h * 0.1) near.push(o);
+    // …and one group of rolls after another only when there has been some open sky (the rests are part of the music, too)
+    const quiet = c.form.kind === 'undulatus' ? between(0.04, 0.18) * lent().W : 0;
+    for (let t = 0; t < 8; t++) {
+      const o = near.find((e) => e.x + e.w * 0.1 < c.x + c.w * 0.95 && e.x + e.w * 0.9 > c.x + c.w * 0.05);
+      if (!o) return;
+      c.x = o.x + o.w * 0.1 - c.w * 0.96 - (o.form.kind === 'undulatus' ? quiet : 0);
+    }
+  };
 
   // the hidden sparkles sit on our own clouds; while those are away, on one of the groups instead
   const seats = new Map<HTMLElement, { c: FormCloud; at: [number, number] }>();
@@ -641,7 +734,7 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
     kinds: ['cumulus', ...ALL] as Kind[],
     get clouds() { return clouds; },
     /** another roll of the dice: other clouds of the same kinds */
-    roll(seed: number) { blowFrom(seed * 131 + 7); luck = dice(seed * 7919 + 11); for (const all of sets.values()) all.forEach(rest); sets = new Map(); fresh = true; },
+    roll(seed: number) { blowFrom(seed * 131 + 7); luck = dice(seed * 7919 + 11); for (const all of sets.values()) all.forEach(rest); sets = new Map(); fresh = first = true; },
     /** local preview: everything drawn at once, for pictures */
     set hurry(v: boolean) { hurry = v; },
     get waiting() { return jobs.length; },
@@ -649,6 +742,7 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
     get kept() {
       let n = 0, px = 0;
       for (const all of sets.values()) for (const c of all) for (const k of [c.sprite, c.live?.c, c.form.under, c.form.top, c.form.shade, c.form.map, ...(c.form.pieces ?? [])]) if (k) { n++; px += k.width * k.height; }
+      for (const c of sets.get('undulatus') ?? []) px += (c.form.living?.bytes() ?? 0) / 4;
       return { n, px, groups: clouds.length, sets: [...sets.keys()] };
     },
     /**
@@ -662,6 +756,10 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
       const look = fresh || away || (import.meta.env.DEV && moves !== skyTime.moved) || (was !== null && was !== weather && fade <= 2500);
       seen = t; moves = skyTime.moved; was = weather; fresh = false;
       if (look) hold = 3000;
+      const today = !spoilt && isGiftDay(t);
+      if (today && !gift) first = true;
+      gift = today;
+      room = look || still ? +gift : clamp(room + ((gift ? 1 : -1) * run) / 90000);
       if (size && size !== L.W) { // turned or resized: the same clouds, in proportion
         const q = s / scaleOf(size);
         for (const all of sets.values()) for (const c of all) {
@@ -684,6 +782,7 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
         own.forEach((c, i) => {
           const first = c.on === undefined;
           c.th = (((i * 5 + 2) % own.length) + 0.5) / own.length;
+          if (room) c.th /= making('cumulus');
           const now = shareNow('cumulus', t) >= c.th;
           if (first) Object.assign(c, { on: now, p: +now, pace: 0 });
           else if (look || still) {
@@ -706,11 +805,11 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
           if (!share && !soon) continue;
           sets.set(kind, build(kind));
         }
-        const K = KINDS[kind], all = sets.get(kind)!, many = usually(K, L.W) * AMOUNT[weather], n = Math.ceil(many);
+        const K = KINDS[kind], all = sets.get(kind)!, many = kind === 'undulatus' ? ROLLS[weather] : usually(K, L.W) * making(kind) * AMOUNT[weather], n = Math.ceil(many);
         for (const c of all) {
           const f = c.form;
           c.th = (f.rank + 0.5) / n;
-          const now = share >= c.th, aim = K.a * f.base * clamp(many - f.rank);
+          const now = share >= c.th, aim = K.a * f.base * clamp(many - f.rank) * (kind === 'undulatus' && weather === 'rain' ? 0.8 : 1);
           if (look || still) {
             if (now && !c.on) { place(c, all); order(c); Object.assign(c, { on: true, p: 0, pace: look ? HELLO : SLOW }); }
             else if (now && c.pace! < 0) c.pace = HELLO;
@@ -722,6 +821,7 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
               const gap = Math.min(f.next.gap, L.W * 0.2);
               become(c);
               Object.assign(c, { on: true, p: 1, pace: 0, x: -c.w - 4 - Math.max(gap, reachOf(c.sprite, c.w).r), to: K.a * f.base * clamp(many - f.rank) });
+              queueUp(c);
             }
           } else if (!(c.pace! < 0) && !share && !shareNow(kind, t - LATE) && !soon) c.pace = -MELT / (run / dt || 1); // still here long after its time: it melts away on its own
           if (!c.on) continue;
@@ -738,17 +838,21 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
           if (!still) {
             f.ph += dt / 1000;
             // a slow wandering of its own, so neighbours never keep quite the same distance
-            c.x += (0.5 * Math.cos(f.ph / 47) * s * run) / 1000;
+            if (!gift || !level(kind)) c.x += (0.5 * Math.cos(f.ph / 47) * s * run) / 1000;
             // on its way out: time to think of the one that comes after it, if there's to be one
             const out = ((L.W - c.x) / Math.max(0.5, c.speed)) * 1000;
             if (!f.next && c.x > L.W * 0.55 && wanted(kind, c, t + Math.max(0, out))) imagine(c);
             if (f.next) order(c);
             if (c.x > L.W + 2 + reachOf(c.sprite, c.w).l) {
               if (c.pace! < 0 || !wanted(kind, c, t)) { rest(c); continue; }
-              if (f.next?.done) { const gap = f.next.gap; become(c); c.x = -c.w - 4 - Math.max(gap, reachOf(c.sprite, c.w).r); }
+              if (f.next?.done) { const gap = f.next.gap; become(c); c.x = -c.w - 4 - Math.max(gap, reachOf(c.sprite, c.w).r); queueUp(c); }
               else { if (!f.next) imagine(c); c.x = L.W + 3 + reachOf(c.sprite, c.w).l; } // (waits out of sight until that one is ready)
             }
           }
+          if (f.living && !still && day > 0.02 && !c.awake) {
+            if (f.living.tick(run / 60000)) { f.ink = []; if (f.pieces) { for (const n of f.pieces) if (n) n.width = n.height = 1; f.pieces = undefined; } }
+          }
+          if (gift && level(kind)) c.speed = KINDS.undulatus.speed * s;
           c.a = c.to * ramp(c.p!, 0, 1) * (still ? 1 : 1 - 0.08 * (0.5 + 0.5 * Math.sin(f.ph / 31)));
         }
         if (!share && !soon && !all.some((c) => c.on)) { all.forEach(rest); sets.delete(kind); }
@@ -757,7 +861,7 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
       for (const all of sets.values()) for (const c of all) if (c.on && c.sprite) clouds.push(c);
       // what is leaving after a jump in time waits a moment for what is coming, so the sky is never emptied in between
       hold = [...sets.values()].some((all) => all.some((c) => c.on && !c.sprite)) ? Math.max(0, hold - dt) : 0;
-      work(hold || (import.meta.env.DEV && skyTime.rate > 1) ? 7 : 2.5);
+      work(hold || (import.meta.env.DEV && skyTime.rate > 1) ? 7 : 2.5, still);
     },
     /** one of our own clouds has just gone round: does it come back? */
     round(c: Turn & { w: number; speed: number }, still: boolean) { if (c.on && (c.pace! < 0 || (!still && !wanted('cumulus', c, skyTime.now())))) Object.assign(c, { on: false, p: 0, pace: 0 }); },
@@ -774,6 +878,9 @@ export function createFormations(lent: () => Lent, seedFrom = 0) {
       seats.set(el, it);
       return it;
     },
+    /** 31 May: the rolls are high up, and whatever is lower passes in front of them (how much of that, 0…1) */
+    get deep() { return sets.has('undulatus') ? room : 0; },
+    high: (c: { form?: { kind: Kind } }) => !!c.form && (level(c.form.kind) || c.form.kind === 'cirrus'),
     draw: (g: CanvasRenderingContext2D, c: FormCloud) => layDown(g, (c.awake && c.live?.c) || c.sprite, c.x, c.y, c.w, c.h),
     blow,
     /** the sky's colours on their undersides and tops (g is already set to land only on clouds) */

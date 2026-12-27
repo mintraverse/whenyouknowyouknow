@@ -9,10 +9,11 @@ import { breeze, drift, gusts, kept, mountBreeze, PAD, push, reach, settle, type
 import { createConstellations } from './constellations';
 import { paletteOf, thaiDay, type PaletteId } from './daily';
 import { createFirstLight } from './nacreous';
-import { forceEvening, isFullMoonNight, isMissionDay, isSpecialNight } from './nights';
+import { forceEvening, isFullMoonNight, isGiftDay, isMissionDay, isSpecialNight } from './nights';
 import { moonSky } from './moonlight';
 import { recolour } from './palettes';
 import { createQuiet, type Quiet, type QuietEnv } from './quiet';
+import { createDaylight, type DayEnv } from './daylight';
 import { createFormations, type FormCloud, type Formations } from './formations';
 import { boxOf, lay, reachOf, roomFor, sheetFor } from './sheet';
 import { skyTime } from './timeline';
@@ -196,7 +197,9 @@ export const onSky = (cb: (s: SkyState) => void) => listeners.push(cb);
  */
 /** the full moon (moonlight.ts): small stars near it dim a little */
 export { moonSky } from './moonlight';
-export const cloudClear = { x: 0, y: 0, rx: 0, ry: 0, target: 0, a: 0 };
+export const cloudClear = { x: 0, y: 0, rx: 0, ry: 0, target: 0, a: 0, slow: 900 };
+/** 31 May: the same behind the birthday words in the bright hours, only while they're there, and only a little */
+export const wordsClear = { x: 0, y: 0, rx: 0, ry: 0, target: 0, a: 0, slow: 1800 };
 
 // ───────── the clouds follow the weather in Chiang Mai (prototype, Mintra, 2026-12-22) ─────────
 // Same clouds, same drawing, same colours: only how many of them are there. "partly" (and no weather at all) is the
@@ -817,6 +820,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   }
 
   const firstLight = createFirstLight();
+  let opened = true; // the page has only just opened
+  let dayLight: ReturnType<typeof createDaylight> | null = null; // (made on 31 May, and not before)
   let lastFrame = 0;
   function frame(now: number, dt: number) {
     const away = now - lastFrame > 3000; // no frames for a while: the page was in the background
@@ -1039,13 +1044,23 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     stepClouds(dt);
     // the weather belongs to the day: by the time the stars come out the clouds are the usual ones again
     const day = dayOf(s);
-    const drift = import.meta.env.DEV ? dt * skyTime.rate : dt;
+    const drift = import.meta.env.DEV ? dt * Math.min(60, skyTime.rate) : dt;
     forms.step(dt, weatherWant, still, day, weatherMs, clouds);
     // (the timeline belongs to the day too: at night it's the usual sky, all of it)
     const there = (c: Cloud) => lerp(c.extra || c.form ? 0 : 1, c.form ? c.a : c.a * smooth(c.p!), day);
     if (!still) stirClouds(dt, there, s.cA > 0.05);
-    const all = sky();
+    const layered = forms.deep; // (31 May: whatever is lower passes in front of the rolls)
+    const all = layered ? sky().sort((a, b) => +forms.high(b) - +forms.high(a)) : sky();
     const light: QuietEnv = { W, H, s, clouds: all, there: there as QuietEnv['there'], still };
+    // 31 May: sunlight all day long (daylight.ts), through these very clouds
+    const lit: DayEnv = { W, H, s, clouds: all, there: there as DayEnv['there'], still, weather: weatherWant }, gift = isGiftDay(skyTime.now());
+    if (gift && !dayLight) {
+      dayLight = createDaylight(import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('seed')) : 0, opened);
+      if (import.meta.env.DEV) Object.assign(window, { __light: dayLight.dev });
+    }
+    dayLight?.step(drift, lit, gift, away);
+    light.lit = gift && !dayLight?.broken;
+    opened = false;
     quiet.step(dt, light);
     if (s.cA > 0.01) {
       lctx.globalCompositeOperation = 'source-over';
@@ -1057,6 +1072,12 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         }
         const a = there(c);
         if (a < 0.004) continue;
+        if (layered && !forms.high(c)) { // a lower cloud hides what is behind it: their patterns never add up
+          lctx.globalCompositeOperation = 'destination-out';
+          lctx.globalAlpha = a * 0.85 * layered;
+          drawCloud(c, false);
+          lctx.globalCompositeOperation = 'source-over';
+        }
         lctx.globalAlpha = a;
         drawCloud(c, false);
       }
@@ -1092,10 +1113,11 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         lctx.fillRect(0, 0, W, H);
       }
       quiet.over(lctx, light);
+      dayLight?.over(lctx, lit);
       // thin the clouds softly where the white smile sits (version B by day); a wide feather so no edge shows
-      cloudClear.a += (cloudClear.target - cloudClear.a) * Math.min(1, dt / 900);
-      if (cloudClear.a > 0.005 && cloudClear.rx > 0) {
-        const k = cloudClear;
+      for (const k of [cloudClear, wordsClear]) {
+        k.a += (k.target - k.a) * Math.min(1, dt / k.slow);
+        if (k.a <= 0.005 || k.rx <= 0) continue;
         lctx.save();
         lctx.globalCompositeOperation = 'destination-out';
         lctx.translate(k.x, k.y);
@@ -1111,6 +1133,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         lctx.restore();
       }
       quiet.under(ctx, light);
+      dayLight?.under(ctx, lit);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = s.cA;

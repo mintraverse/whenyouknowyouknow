@@ -24,7 +24,7 @@ import { breeze } from './breeze';
 import { mountFavicon } from './favicon';
 import { mountSkyOnly } from './skyonly';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
-import { clock, cloudClear, constellations, cornerLine, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
+import { clock, cloudClear, wordsClear, constellations, cornerLine, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
@@ -637,10 +637,11 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
     // phase lines and the name's secret come one line at a time; the wish's second line follows 700 ms behind
     // (an intro greeting shows its lines at once: the icon draws itself first; the words' own timing is in the CSS)
     const gap = kind === 'wonder' || (kind === 'greet' && intro && !reduced()) ? 0 : kind === 'wish' ? 700 : kind === 'greet' ? 1400 : 2000;
-    // the gift day: "happy birthday :)" has ~6 s alone (the lines start 18 s after opening), then its two lines come in under it (they hang
-    // below it, CSS, so nothing moves); once all is clear, the three stay 9 s and leave together (Mintra, 2026-12-26)
+    // the gift day: "happy birthday :)" comes in (2.2 s) and has 1.8 s fully clear, time for one smile (was 3.9 s, and still is with
+    // reduced motion); then its two lines come in under it (they hang below it, CSS, so nothing moves); once all is clear, the
+    // three stay 9 s and leave together (Mintra, 2026-12-27)
     const gift = lines[0] === giftDay;
-    const inAt = (i: number) => (gift && i ? 6160 + (i - 1) * gap : 60 + i * gap);
+    const inAt = (i: number) => (gift && i ? (reduced() ? 6160 : 4060) + (i - 1) * gap : 60 + i * gap);
     ps.forEach((p, i) => whisperT.push(window.setTimeout(() => p.classList.add('is-in'), inAt(i))));
     // +600 ms because the fade-in is now 2.2 s (was 1.6 s): the time it reads fully clear stays the same
     // the name's secret is one short line: 5 s fully clear (Mintra, 2026-12-23; was ~10 s when it had two lines)
@@ -1649,6 +1650,16 @@ nowBtn.addEventListener('click', () => {
   dial.focus({ preventScroll: true });
 });
 
+/** 31 May: in the bright hours the clouds pale a little behind "happy birthday :)" and its two lines, for as long as they're
+ *  there. So wide and so soft that it never shows as a place of its own */
+function clearForWords(h: number) {
+  const words = whisper.querySelector('.line--gift.is-in') ? [...whisper.querySelectorAll('.line')].map((l) => l.getBoundingClientRect()) : [];
+  const bright = Math.min(1, Math.max(0, h - 6.5), Math.max(0, 17 - h));
+  wordsClear.target = words.length && !skyOnly?.on ? 0.34 * bright : 0;
+  if (!words.length) return;
+  const top = Math.min(...words.map((b) => b.top)), end = Math.max(...words.map((b) => b.bottom)), mid = words[0];
+  Object.assign(wordsClear, { x: mid.left + mid.width / 2, y: (top + end) / 2, rx: Math.min(window.innerWidth * 0.75, 400), ry: (end - top) * 1.25 });
+}
 // follow the real clock (and new phases) while nobody is touching anything
 let lastTick = 0;
 onSky((s) => {
@@ -1659,6 +1670,7 @@ onSky((s) => {
     placeDial(s.hour);
     paintRegions(s.hour);
     if (!dragging && !helloT.length) maybeSayPhase(); // wait for the hello smile first
+    clearForWords(s.hour);
     // Lyra's two minutes: decided only when the dial is let go (never mid-drag, never every frame)
     if (!dragging) constellations.midnight(isSecretMinute(s.hour * 60));
   }
@@ -1992,6 +2004,8 @@ if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('wor
     },
   }));
   // the clouds of 1 January (dev-nacre.ts). ?day=01-01 (as on the day), ?nacre=on|off, ?light=dusk|dawn, ?nacreseed=3
+  // 31 May's clouds and light (dev-gift.ts)
+  void import('./dev-gift').then(({ mountGift }) => mountGift({ q: devQ, row, keep }));
   void import('./dev-nacre').then(({ mountNacre }) => mountNacre({ q: devQ, row, keep, dial() { placeDial(clock.hour()); } }));
   const speed = wx.add('fade 2.5s', () => { slow = !slow; speed.textContent = slow ? 'fade 45s' : 'fade 2.5s'; });
   // a little breeze (breeze.ts): brush the mouse, or a finger, across the clouds

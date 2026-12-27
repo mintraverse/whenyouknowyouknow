@@ -2,6 +2,7 @@
  * Which night is it? Ordinary nights and special nights, from the visitor's own date.
  * A night is named by its evening: before 06:00 still counts as the evening before.
  */
+import { isDay, thaiDay } from './daily';
 
 // the peak nights of the big meteor showers (approximate), the night of the mission log (15 Dec),
 // Christmas Eve and Christmas night, and New Year's Eve
@@ -50,8 +51,9 @@ export const daysToChristmas = (): number | null => {
 };
 /** 15 Dec (calendar date): the two shooting stars greeting, and shooting star pairs always mint + lavender */
 export const isMissionDay = () => (forcedDay ?? today()) === '12-15';
-/** one quiet day in the year: a little gift opens instead of the hello smile (calendar date) */
-export const isGiftDay = () => (forcedDay ?? today()) === '05-31';
+/** one quiet day in the year: a little gift opens instead of the hello smile, and the sky has clouds and a light of its
+ *  own (undulatus.ts, daylight.ts). By the date in Thailand, for everyone, like 1 January's clouds (Mintra, 2026-12-27) */
+export const isGiftDay = (ms = Date.now()) => (forcedDay ? forcedDay === '05-31' : isDay(thaiDay(ms), 5, 31));
 
 // ───────── full moon nights (the evening nearest each full moon, Thai time) ─────────
 // worked out with Meeus' algorithm and checked against Starwalk / USNO (2026-12-16): within a minute
