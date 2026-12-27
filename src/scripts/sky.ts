@@ -7,12 +7,13 @@
 
 import { breeze, drift, gusts, kept, mountBreeze, PAD, push, reach, settle, type Drift } from './breeze';
 import { createConstellations } from './constellations';
-import { paletteOf, thaiDay, type PaletteId } from './daily';
+import { isFirstDay, paletteOf, thaiDay, type PaletteId } from './daily';
 import { createFirstLight } from './nacreous';
-import { forceEvening, isFullMoonNight, isGiftDay, isMissionDay, isSpecialNight } from './nights';
+import { forceEvening, isFullMoonNight, isGiftDay, isMissionDay, isSpecialNight, pretendDay } from './nights';
 import { moonSky } from './moonlight';
 import { lightOf } from './season';
 import { blueHour } from './bluehour';
+import { createVenus } from './venus';
 import { LEAST, leastOf, makeStar, nextGap as meteorGap, pairNow, pickShower, review, tonightAt, type Look } from './meteors';
 import { recolour } from './palettes';
 import { createQuiet, type Quiet, type QuietEnv } from './quiet';
@@ -121,13 +122,15 @@ let skyDay = NaN;
 let bandsFrom = ORIGINAL, bandsTo = ORIGINAL;
 let melt = 1; // 0 → 1
 let held: PaletteId | null = null; // local preview only
+let palette: PaletteId = 'original'; // the day's
 function followDay(dt: number, away: boolean) {
   const day = thaiDay();
   if (day !== skyDay) {
     const first = Number.isNaN(skyDay);
     skyDay = day;
     bandsFrom = skyBands;
-    bandsTo = bandsFor(import.meta.env.DEV && held ? held : paletteOf(day));
+    palette = import.meta.env.DEV && held ? held : paletteOf(day);
+    bandsTo = bandsFor(palette);
     melt = first ? 1 : 0;
   } else if (melt === 1) return;
   melt = away ? 1 : Math.min(1, melt + dt / PALETTE_MELT);
@@ -886,6 +889,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   }
 
   const firstLight = createFirstLight();
+  let otherSide: ReturnType<typeof createVenus> | null = createVenus();
   let opened = true; // the page has only just opened
   let dayLight: ReturnType<typeof createDaylight> | null = null; // (made on 31 May, and not before)
   let lastFrame = 0;
@@ -910,6 +914,13 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     g.addColorStop(1, css(s.hor));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+    // some evenings, across from the sunset: the Earth's own shadow, and the light resting on it (venus.ts).
+    // (should anything ever go wrong with it, the sky goes on without it)
+    try {
+      const rest = isFirstDay(import.meta.env.DEV ? pretendDay() ?? skyDay : skyDay) || isGiftDay(skyTime.now());
+      otherSide?.(ctx, s, { W, H, dt, weather: weatherWant, palette, quick: still || away, settled: melt === 1, rest },
+        [[0, s.top], [0.58, s.mid], [SEAM1, s.s1], [SEAM2, s.s2], [1, s.hor]]);
+    } catch { otherSide = null; }
 
     // the hidden nebula: only on a properly dark sky, very faint, breathing very slowly
     if (nebula && s.stars > 0.3) {
