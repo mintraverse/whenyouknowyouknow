@@ -14,6 +14,7 @@ import { moonSky } from './moonlight';
 import { lightOf } from './season';
 import { blueHour } from './bluehour';
 import { createVenus } from './venus';
+import { createFirstKiss } from './firstkiss';
 import { LEAST, leastOf, makeStar, nextGap as meteorGap, pairNow, pickShower, review, tonightAt, type Look } from './meteors';
 import { recolour } from './palettes';
 import { createQuiet, type Quiet, type QuietEnv } from './quiet';
@@ -890,6 +891,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
 
   const firstLight = createFirstLight();
   let otherSide: ReturnType<typeof createVenus> | null = createVenus();
+  let kissing: ReturnType<typeof createFirstKiss> | null = createFirstKiss();
   let opened = true; // the page has only just opened
   let dayLight: ReturnType<typeof createDaylight> | null = null; // (made on 31 May, and not before)
   let lastFrame = 0;
@@ -916,8 +918,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     ctx.fillRect(0, 0, W, H);
     // some evenings, across from the sunset: the Earth's own shadow, and the light resting on it (venus.ts).
     // (should anything ever go wrong with it, the sky goes on without it)
+    const rest = isFirstDay(import.meta.env.DEV ? pretendDay() ?? skyDay : skyDay) || isGiftDay(skyTime.now());
     try {
-      const rest = isFirstDay(import.meta.env.DEV ? pretendDay() ?? skyDay : skyDay) || isGiftDay(skyTime.now());
       otherSide?.(ctx, s, { W, H, dt, weather: weatherWant, palette, quick: still || away, settled: melt === 1, rest },
         [[0, s.top], [0.58, s.mid], [SEAM1, s.s1], [SEAM2, s.s2], [1, s.hor]]);
     } catch { otherSide = null; }
@@ -1154,11 +1156,11 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     const drift = import.meta.env.DEV ? dt * Math.min(60, skyTime.rate) : dt;
     forms.step(dt, weatherWant, still, day, weatherMs, clouds);
     // (the timeline belongs to the day too: at night it's the usual sky, all of it)
-    const there = (c: Cloud) => lerp(c.extra || c.form ? 0 : 1, c.form ? c.a : c.a * smooth(c.p!), day);
+    const there = (c: Cloud, by = day) => lerp(c.extra || c.form ? 0 : 1, c.form ? c.a : c.a * smooth(c.p!), by);
     if (!still) stirClouds(dt, there, s.cA > 0.05);
     const layered = forms.deep; // (31 May: whatever is lower passes in front of the rolls)
     const all = layered ? sky().sort((a, b) => +forms.high(b) - +forms.high(a)) : sky();
-    const light: QuietEnv = { W, H, s: plain, clouds: all, there: there as QuietEnv['there'], still };
+    const light: QuietEnv = { W, H, s: plain, clouds: all, there: there as QuietEnv['there'], still, later: ((c: Cloud, h: number) => there(c, dayOf(skyAt(h)))) as unknown as QuietEnv['later'] };
     // 31 May: sunlight all day long (daylight.ts), through these very clouds
     const lit: DayEnv = { W, H, s: plain, clouds: all, there: there as DayEnv['there'], still, weather: weatherWant }, gift = isGiftDay(skyTime.now());
     if (gift && !dayLight) {
@@ -1169,6 +1171,10 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     light.lit = gift && !dayLight?.broken;
     opened = false;
     quiet.step(dt, light);
+    // some mornings, one cloud and the first light (firstkiss.ts). Should it ever go wrong, the sky goes on without it
+    const first = (f: () => void) => { try { f(); } catch { kissing = null; } };
+    first(() => kissing?.step(light, { dt: drift, weather: weatherWant, palette, quick: still || away, rest }));
+    if (import.meta.env.DEV) Object.assign(window, { __kissing: kissing?.dev, __light0: light });
     if (s.cA > 0.01) {
       lctx.globalCompositeOperation = 'source-over';
       lctx.clearRect(0, 0, W, H);
@@ -1220,6 +1226,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         lctx.fillRect(0, 0, W, H);
       }
       quiet.over(lctx, light);
+      first(() => kissing?.over(lctx, light));
       dayLight?.over(lctx, lit);
       // thin the clouds softly where the white smile sits (version B by day); a wide feather so no edge shows
       for (const k of [cloudClear, wordsClear]) {
@@ -1240,6 +1247,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         lctx.restore();
       }
       quiet.under(ctx, light);
+      first(() => kissing?.under(ctx));
       dayLight?.under(ctx, lit);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1292,6 +1300,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     build();
     Math.random = random;
   } else build();
+  if (import.meta.env.DEV) Object.assign(window, { __build: build });
   forms = createFormations(() => ({ W, H, dpr }), seed);
   quiet = createQuiet(seed);
   // local preview only: window.__frame(ms) draws one frame now, as if ms had passed (to measure without waiting)
