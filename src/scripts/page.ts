@@ -1973,7 +1973,14 @@ if (import.meta.env.DEV) void import('../styles/dev.css');
 if (import.meta.env.DEV && devQ) {
   document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky') || devQ.has('pal') || devQ.has('form') || devQ.has('t') || devQ.has('play') || devQ.has('days') || devQ.has('season'));
 }
-if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('words')) {
+if (import.meta.env.DEV && devQ?.has('way')) { // local preview: where the light is, by the seasons (dev-sunway.ts)
+  document.querySelectorAll<HTMLElement>('.dev-note').forEach((el) => { el.style.display = 'none'; });
+  quiet.dev!.on = false;
+  void import('./dev-sunway').then(({ mountSunway }) => mountSunway({
+    q: devQ, dial, place() { placeDial(clock.hour()); }, clear() { if (helloT.length) helloDone(); },
+    weather(k, ms) { devSky = k; skyWeather(ms); }, quiet(on) { quiet.dev!.on = on; },
+  }));
+} else if (import.meta.env.DEV && devQ && devQ.get('panel') !== 'off' && !devQ.has('words')) {
   const NAMES: Record<PaletteId, string> = {
     original: 'Original', peach: 'Peach Sorbet', lavender: 'Lavender Haze', aqua: 'Aqua Dream', candy: 'Cotton Candy', golden: 'Golden Hour',
   };
@@ -2126,7 +2133,7 @@ if (import.meta.env.DEV && devQ?.has('words')) {
   }));
 }
 
-if (devQ && !devQ.has('words')) {
+if (devQ && !devQ.has('words') && !devQ.has('way')) {
   const at = devQ.get('at');
   if (at && /^\d{1,2}:\d{2}$/.test(at)) {
     const [hh, mm] = at.split(':').map(Number);

@@ -28,12 +28,6 @@ export const dice = (seed: number) => () => { // mulberry32
 };
 
 
-/** the sun's place, as sun() in sky.ts has it */
-export const sunAt = (h: number, W: number, H: number) => {
-  const q = clamp((h - 5.8) / 12.9);
-  return { x: W * (0.12 + 0.76 * q), y: H * (1.02 - Math.sin(Math.PI * q) * 0.78) };
-};
-
 export interface Spot { u: number; w: number; k: number; ph: number }
 
 /** how much the other clouds cover a spot (each a soft ellipse): enough to know if the light finds a way */

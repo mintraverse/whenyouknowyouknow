@@ -12,6 +12,7 @@ import { createFirstLight } from './nacreous';
 import { forceEvening, isFullMoonNight, isGiftDay, isMissionDay, isSpecialNight, pretendDay } from './nights';
 import { moonSky } from './moonlight';
 import { lightOf } from './season';
+import { along, bowAt, sunAt, way } from './sunway';
 import { blueHour } from './bluehour';
 import { createVenus } from './venus';
 import { createFirstKiss } from './firstkiss';
@@ -802,8 +803,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     const a = smooth(Math.min(1, Math.max(0, (h - 8.5) / 1.5))) * smooth(Math.min(1, Math.max(0, (16.5 - h) / 1.5))) * 0.23; // was 0.2
     if (a < 0.005 || !bow) return;
     // stands across the sky from the sun
-    const q = Math.min(1, Math.max(0, (h - 5.8) / (18.7 - 5.8)));
-    const cx = W * (0.86 - 0.72 * q);
+    const cx = W * bowAt(h);
     const cy = H * 1.1;
     const size = bow.height;
     ctx.save();
@@ -872,13 +872,10 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   }
 
   function sun(s: SkyState) {
-    // a soft glow that rises on the left at ~6:00 and sets on the right at ~18:40
-    const rise = 5.8, set = 18.7;
-    const p = (s.hour - rise) / (set - rise);
+    // a soft glow that rises on the left and sets on the right (sunway.ts)
+    const p = along(s.hour);
     if (p < -0.06 || p > 1.06) return;
-    const q = Math.min(1, Math.max(0, p));
-    const x = W * (0.12 + 0.76 * q);
-    const y = H * (1.02 - Math.sin(Math.PI * q) * 0.78);
+    const { x, y, q } = sunAt(s.hour, W, H);
     const low = 1 - Math.sin(Math.PI * q); // 1 at the horizon
     const fade = Math.min(1, (0.06 - Math.abs(p - Math.min(1, Math.max(0, p)))) / 0.06);
     const warm: RGB = mix([255, 244, 214], [242, 160, 72], smooth(low));
@@ -968,7 +965,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
 
     // shooting stars, only when it's properly dark: quick enough to feel real, slow enough
     // to make a wish (and to tap one). The head crosses in 3.4–3.9 s, then the tail melts away for 0.6–0.8 s.
-    const dark = !still && s.stars > 0.7;
+    const dark = !still && s.stars > 0.7 && !(import.meta.env.DEV && way.noStars);
     if (dark && !wasDark) {
       firstPending = true;
       nextShoot = Math.min(nextShoot, now + (phaseShowing ? PHASE_WAIT : firstGap(ours())));
@@ -1158,7 +1155,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     stepClouds(dt);
     // the weather belongs to the day: by the time the stars come out the clouds are the usual ones again
     const day = dayOf(s);
-    const drift = import.meta.env.DEV ? dt * Math.min(60, skyTime.rate) : dt;
+    const drift = import.meta.env.DEV ? (way.hold ? 0 : dt * Math.min(60, skyTime.rate)) : dt;
     forms.step(dt, weatherWant, still, day, weatherMs, clouds);
     // (the timeline belongs to the day too: at night it's the usual sky, all of it)
     const there = (c: Cloud, by = day) => lerp(c.extra || c.form ? 0 : 1, c.form ? c.a : c.a * smooth(c.p!), by);
@@ -1178,7 +1175,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     quiet.step(dt, light);
     // some mornings, one cloud and the first light (firstkiss.ts). Should it ever go wrong, the sky goes on without it
     const first = (f: () => void) => { try { f(); } catch { kissing = null; } };
-    first(() => kissing?.step(light, { dt: drift, weather: weatherWant, palette, quick: still || away, rest }));
+    first(() => kissing?.step(light, { dt: import.meta.env.DEV && way.hold ? dt : drift, weather: weatherWant, palette, quick: still || away, rest }));
     if (import.meta.env.DEV) Object.assign(window, { __kissing: kissing?.dev, __light0: light });
     if (s.cA > 0.01) {
       lctx.globalCompositeOperation = 'source-over';
@@ -1221,8 +1218,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       forms.colour(lctx, s, there as (c: FormCloud) => number);
       // pale warm gold where the clouds face the low sun (first light and golden hour)
       if (s.rim > 0.01) {
-        const p = Math.min(1, Math.max(0, (s.hour - 5.8) / (18.7 - 5.8)));
-        const sx = W * (0.12 + 0.76 * p), sy = H * (1.02 - Math.sin(Math.PI * p) * 0.78);
+        const { x: sx, y: sy } = sunAt(s.hour, W, H);
         const rg = lctx.createRadialGradient(sx, sy, 0, sx, sy, Math.max(W, H) * 0.9);
         rg.addColorStop(0, `rgba(255,214,140,${s.rim.toFixed(3)})`);
         rg.addColorStop(0.55, `rgba(255,214,140,${(s.rim * 0.4).toFixed(3)})`);
@@ -1285,10 +1281,12 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
 
   let last = performance.now();
   let raf = 0;
+  let heldAt = 0; // (local preview only)
   const loop = (now: number) => {
     const dt = Math.min(100, now - last);
     last = now;
     raf = requestAnimationFrame(loop); // (first, so that one frame that breaks off isn't the last)
+    if (import.meta.env.DEV) { heldAt = way.hold ? heldAt || now : 0; if (heldAt) now = heldAt; }
     frame(now, dt);
   };
 

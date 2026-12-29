@@ -9,9 +9,10 @@
  */
 import { PAD } from './breeze';
 import type { PaletteId } from './daily';
-import { clamp, cover, createLining, dice, mix, places, ramp, sunAt, type CloudLike, type QuietEnv, type Spot } from './lining';
+import { clamp, cover, createLining, dice, mix, places, ramp, type CloudLike, type QuietEnv, type Spot } from './lining';
 import { RISE, season } from './season';
 import type { CloudWeather, RGB } from './sky';
+import { sunAt } from './sunway';
 
 /** local preview only (dev-kiss.ts) */
 export const kiss = {

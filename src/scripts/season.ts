@@ -22,17 +22,22 @@ const HORIZON = -0.833;
  * in the morning and in the evening. Meeus' low-precision sun (Astronomical Algorithms, ch. 25), good to well under a
  * minute here, for any year: leap years and New Year are ordinary days in it.
  */
+const dayNumber = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) / 86400000 - 10957.5; // days since J2000, at 00:00 UT
+/** the sun at an hour of a day: how far north of the equator it stands (radians), and the equation of time (degrees) */
+function sunOn(day: number, h: number) {
+  const T = (day + (h - ZONE) / 24) / 36525;
+  const M = (357.52911 + 35999.05029 * T) * RAD, L = 280.46646 + 36000.76983 * T, N = (125.04 - 1934.136 * T) * RAD;
+  const C = (1.914602 - 0.004817 * T) * Math.sin(M) + 0.019993 * Math.sin(2 * M) + 0.000289 * Math.sin(3 * M);
+  const lon = (L + C - 0.00569 - 0.00478 * Math.sin(N)) * RAD, tilt = (23.439291 - 0.0130042 * T + 0.00256 * Math.cos(N)) * RAD;
+  const dec = Math.asin(Math.sin(tilt) * Math.sin(lon)), ra = Math.atan2(Math.cos(tilt) * Math.sin(lon), Math.cos(lon)) / RAD;
+  return { dec, late: ((((L - 0.0057183 - ra) % 360) + 540) % 360) - 180 };
+}
 export function sunHours(y: number, m: number, d: number, alt = HORIZON): [rise: number, set: number] {
-  const day = Date.UTC(y, m - 1, d) / 86400000 - 10957.5; // days since J2000, at 00:00 UT
+  const day = dayNumber(y, m, d);
   const find = (side: 1 | -1) => {
     let h = 12 + side * 6;
     for (let i = 0; i < 4; i++) { // (the sun moves on a little during the day)
-      const T = (day + (h - ZONE) / 24) / 36525;
-      const M = (357.52911 + 35999.05029 * T) * RAD, L = 280.46646 + 36000.76983 * T, N = (125.04 - 1934.136 * T) * RAD;
-      const C = (1.914602 - 0.004817 * T) * Math.sin(M) + 0.019993 * Math.sin(2 * M) + 0.000289 * Math.sin(3 * M);
-      const lon = (L + C - 0.00569 - 0.00478 * Math.sin(N)) * RAD, tilt = (23.439291 - 0.0130042 * T + 0.00256 * Math.cos(N)) * RAD;
-      const dec = Math.asin(Math.sin(tilt) * Math.sin(lon)), ra = Math.atan2(Math.cos(tilt) * Math.sin(lon), Math.cos(lon)) / RAD;
-      const late = ((((L - 0.0057183 - ra) % 360) + 540) % 360) - 180; // the equation of time, in degrees
+      const { dec, late } = sunOn(day, h);
       const H = Math.acos((Math.sin(alt * RAD) - Math.sin(LAT * RAD) * Math.sin(dec)) / (Math.cos(LAT * RAD) * Math.cos(dec))) / RAD;
       h = 12 + ZONE - (LON + late) / 15 + (side * H) / 15;
     }
@@ -40,8 +45,14 @@ export function sunHours(y: number, m: number, d: number, alt = HORIZON): [rise:
   };
   return [find(-1), find(1)];
 }
+/** which way it rises and sets there that day, in degrees from north by east: 90 is due east, 270 due west. (sunHours gives
+ *  the hours, so nothing is allowed for twice: the bending of the light is in HORIZON, once) */
+export function sunSides(y: number, m: number, d: number, [rise, set] = sunHours(y, m, d)): [rise: number, set: number] {
+  const day = dayNumber(y, m, d), from = (h: number) => Math.acos((Math.sin(sunOn(day, h).dec) - Math.sin(LAT * RAD) * Math.sin(HORIZON * RAD)) / (Math.cos(LAT * RAD) * Math.cos(HORIZON * RAD))) / RAD;
+  return [from(rise), 360 - from(set)];
+}
 
-/** sunrise and sunset in the sky as it was painted: where sun() in sky.ts has them */
+/** sunrise and sunset in the sky as it was painted: where sunway.ts has them */
 export const RISE = 5.8, SET = 18.7;
 /** the hours around them that move as one piece, never stretched: from the last of the night (04:18) until the morning is
  *  there (07:48), and from before golden hour (16:12) until it's dark (20:00) */
@@ -50,7 +61,7 @@ const DAWN: [number, number] = [1.5, 2], DUSK: [number, number] = [2.5, 1.3];
 /** local preview only (dev-season.ts): the sky as it was, or a pretended date (YYYY-MM-DD) */
 export const season = { off: false, date: null as string | null, day: null as string | null, broken: false };
 
-interface Today { rise: number; set: number }
+interface Today { rise: number; set: number; /** the date it belongs to */ on?: [y: number, m: number, d: number] }
 let key = -1, sun: Today | null = null;
 /** today's sun; worked out once for each date, and again when the date has changed. null: the hours as they always were */
 export function today(): Today | null {
@@ -59,8 +70,8 @@ export function today(): Today | null {
   if (k !== key) {
     key = k;
     try {
-      const [rise, set] = sunHours(n.getFullYear(), n.getMonth() + 1, n.getDate());
-      sun = rise > 5 && rise < 7.6 && set > 17 && set < 19.8 ? { rise, set } : null; // (nothing else is possible there)
+      const on: [number, number, number] = [n.getFullYear(), n.getMonth() + 1, n.getDate()], [rise, set] = sunHours(...on);
+      sun = rise > 5 && rise < 7.6 && set > 17 && set < 19.8 ? { rise, set, on } : null; // (nothing else is possible there)
     } catch { sun = null; }
   }
   return import.meta.env.DEV && (season.off || season.broken) ? null : sun;

@@ -10,6 +10,7 @@
  */
 import { lay } from './sheet';
 import type { RGB, SkyState } from './sky';
+import { sunAt } from './sunway';
 
 interface PuffLike { px: number; py: number; r: number; a: number; sx: number; bite: boolean }
 interface CloudLike { puffs: PuffLike[]; x: number; y: number; w: number; h: number; form?: { map?: HTMLCanvasElement; living?: unknown } }
@@ -112,8 +113,8 @@ export function createDaylight(seed = 0, first = true) {
    *  A low sun sends them up and across the sky from under the horizon, a high one lets them fall from far above; in
    *  between, morning and afternoon, the one slowly hands over to the other */
   function sources(h: number, W: number, H: number) {
-    const q = clamp((h - 5.8) / 12.9), up = Math.sin(Math.PI * q), high = ramp(up, 0.5, 0.76);
-    const x = W * (0.12 + 0.76 * q), y = H * (1.02 - up * 0.78), aside = (x - W / 2) * 0.5;
+    const { x, y, q } = sunAt(h, W, H), up = Math.sin(Math.PI * q), high = ramp(up, 0.5, 0.76);
+    const aside = (x - W / 2) * 0.5;
     return [{ x: x + aside * 0.3, y: y + 0.45 * H, d: 0.45 * H, k: 1 - high }, { x: x + aside, y: y - 0.95 * H, d: 0.95 * H, k: high }];
   }
 

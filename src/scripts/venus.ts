@@ -14,6 +14,7 @@ import type { PaletteId } from './daily';
 import { lab, rgb } from './palettes';
 import { season } from './season';
 import type { CloudWeather, RGB, SkyState } from './sky';
+import { acrossFromSunset } from './sunway';
 
 /** local preview only (dev-venus.ts) */
 export const venus = { off: false, force: false, broken: false, now: { chance: 0, through: 0, shown: 0 }, cost: 0 };
@@ -42,8 +43,8 @@ const COOL = 0.88, DIM = 0.62, DEEP = 0.012;
 /** the light: how far above the edge, how wide below and above its middle, how much, how much of the horizon's brightness it
  *  carries up, how much of it is only the sky's own warmth */
 const GAP = 0.05, UNDER = 0.09, OVER = 0.13, WARM = 0.27, LIFT = 0.17, OWN = 0.75;
-/** straight across from the sun (it sets at 0.88 of the width), and how quickly it all thins out towards it */
-const ACROSS = 0.06, THIN = 1.1;
+/** how quickly it all thins out towards the sun's own side (straight across from it: sunway.ts) */
+const THIN = 1.1;
 const TOP = 0.86; // nothing of it ever gets higher than this
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -111,8 +112,8 @@ export function createVenus() {
     const tc = lerp(bc, Math.min(hc, 0.066), mine), th = lerp(bh, hh, mine);
     // a tall narrow screen sees only a part of the arch: a flatter one, that still leaves the sun its own side
     const wide = 1 + 0.55 * (1 - smooth((shape - 0.5) / 0.7));
-    const across = Array.from({ length: COLS }, (_, i) => {
-      const far = Math.abs(i / (COLS - 1) - ACROSS), up = Math.cos((clamp(far / wide) * Math.PI) / 2);
+    const middle = acrossFromSunset(), across = Array.from({ length: COLS }, (_, i) => {
+      const far = Math.abs(i / (COLS - 1) - middle), up = Math.cos((clamp(far / wide) * Math.PI) / 2);
       return { h: up ** 0.55, a: smooth(up) ** THIN * (1 - 1.5 * (wide - 1) * smooth((far - 0.4) / 0.5)) };
     });
     let o = 0;
@@ -162,7 +163,7 @@ export function createVenus() {
       px = g.createImageData(COLS, ROWS);
       small = made;
     }
-    const shape = e.W / e.H, now = `${shape.toFixed(2)}|${s.hour.toFixed(4)}|${k.toFixed(3)}|${tint.map((v) => v.toFixed(4))}|${stops.map((x) => x[1].map((v) => v.toFixed(1)))}`;
+    const shape = e.W / e.H, now = `${shape.toFixed(2)}|${s.hour.toFixed(4)}|${k.toFixed(3)}|${acrossFromSunset().toFixed(4)}|${tint.map((v) => v.toFixed(4))}|${stops.map((x) => x[1].map((v) => v.toFixed(1)))}`;
     if (now !== was) { paint(s.hour, k, tint, stops, shape); was = now; }
     const y0 = Math.floor(e.H * (1 - TOP));
     ctx.drawImage(small, 0.5, 0.5, COLS - 1, ROWS - 1, 0, y0, e.W, e.H - y0);

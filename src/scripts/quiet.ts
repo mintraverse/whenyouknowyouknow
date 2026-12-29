@@ -11,8 +11,9 @@
  * nothing about just the sky. (skyonly.ts), so it's the same sky, light for light, with the page or without it.
  */
 import { PAD } from './breeze';
-import { clamp, cover, createLining, dice, mix, places, ramp, smooth, sunAt, type CloudLike, type QuietEnv, type Spot } from './lining';
+import { clamp, cover, createLining, dice, mix, places, ramp, smooth, type CloudLike, type QuietEnv, type Spot } from './lining';
 import type { RGB } from './sky';
+import { sunAt } from './sunway';
 export type { QuietEnv };
 
 type Kind = 'rays' | 'lining';

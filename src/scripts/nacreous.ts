@@ -17,6 +17,7 @@
 import { isFirstDay, thaiDay } from './daily';
 import { pretendDay } from './nights';
 import type { RGB, SkyState } from './sky';
+import { sunAt } from './sunway';
 import { skyTime } from './timeline';
 
 type Sheet = HTMLCanvasElement;
@@ -257,7 +258,7 @@ function createPearl(seed: number) {
   }
   /** the cloud in the light of this minute: painted again only when the light has changed enough to see */
   function light(c: Pearl, s: SkyState, W: number) {
-    const L = lightAt(s.hour), sunX = W * (0.12 + 0.76 * clamp((s.hour - 5.8) / 12.9)), low = Math.max(ramp(s.hour, 15.6, 17.8), 1 - ramp(s.hour, 6.2, 8.2));
+    const L = lightAt(s.hour), sunX = sunAt(s.hour, W, 0).x, low = Math.max(ramp(s.hour, 15.6, 17.8), 1 - ramp(s.hour, 6.2, 8.2));
     const dusk = ramp(s.hour, 15.6, 17.8) * (1 - 0.55 * ramp(s.hour, 18.15, 18.75)); // (the first light is cool, the evening peach, and the twilight mint and lavender again)
     const by = mix3(mix3([255, 255, 255], s.cTop, 0.35), mix3([249, 248, 251], [255, 240, 230], dusk), low).map((v) => Math.round(v / 2) * 2), p = Math.round(L.p * 60) / 60, last = Math.round(L.last * 40) / 40;
     const ink = `${by}|${p}|${last}|${Math.round(sunX / 30)}`;

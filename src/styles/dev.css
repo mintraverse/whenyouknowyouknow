@@ -50,3 +50,23 @@
 .dev-day .dev-turn { width: 8px; margin-left: -4px; padding: 0; background: #14203a; }
 .dev-key { margin-right: 6px; padding: 2px 8px; border-radius: 4px; color: #14203a; }
 .dev-sky.is-small > div:not(:has(.dev-keep)):not(.dev-keep) { display: none; }
+/* where the light is, by the seasons (dev-sunway.ts) */
+.dev-way { position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 60; width: min(430px, calc(100vw - 16px)); max-height: 46vh; overflow: auto; padding: 8px 10px; border-radius: 12px; background: rgb(10 14 30 / 0.72); color: #fff; font: 11px/1.5 var(--font-thai); }
+.dev-way[hidden], .dev-way-dot[hidden], .dev-way:not(.is-open) > [data-more] { display: none; }
+.dev-way > div { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 3px 0; }
+.dev-way i { flex: 0 0 42px; font-style: normal; opacity: 0.6; }
+.dev-way p { margin: 2px 0; opacity: 0.85; }
+.dev-way button { min-height: 26px; padding: 3px 7px; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 6px; background: none; color: #fff; font: inherit; cursor: pointer; }
+.dev-way button.is-big { flex: 1; min-height: 32px; }
+.dev-way button.is-on { background: rgb(133 224 212 / 0.35); }
+.dev-way input:not([type='range']) { min-height: 26px; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 6px; background: none; color: #fff; font: inherit; color-scheme: dark; }
+.dev-way input[type='range'] { width: 100%; }
+.dev-way-dot { position: fixed; left: calc(6px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 60; width: 30px; height: 30px; border: 0; border-radius: 50%; background: radial-gradient(circle, rgb(255 255 255 / 0.4) 0 4px, transparent 5px); }
+:root[data-sky-only] .dev-way, :root[data-sky-only] .dev-way-dot { display: none; }
+@media (max-width: 760px) {
+  .dev-way { max-height: 38vh; padding: 6px 8px; }
+  .dev-way > div { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .dev-way > div > * { flex: 0 0 auto; }
+  .dev-way > div > button.is-big { flex: 1 0 auto; }
+  .dev-way i { flex-basis: 34px; }
+}
