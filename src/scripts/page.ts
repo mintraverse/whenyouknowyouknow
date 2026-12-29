@@ -29,7 +29,7 @@ import { codeOf, wordsDay } from './words';
 import { breeze } from './breeze';
 import { mountFavicon } from './favicon';
 import { mountSkyOnly } from './skyonly';
-import { lightOf } from './season';
+import { lightOf, SET } from './season';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
 import { clock, cloudClear, wordsClear, constellations, cornerLine, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, skyDrawn, type RGB, type SkyState } from './sky';
 
@@ -1439,6 +1439,7 @@ const dayInk = (h: number) => {
   return t * t * (3 - 2 * t);
 };
 function paintRegions(hour: number) {
+  whereLow(hour);
   // the dark ink: dusty blue by day, midnight blue at dawn and dusk (two dark blues: blending them never passes through grey)
   const w = dayInk(hour);
   const MAIN = mix(MIDNIGHT, DUSTY, w);
@@ -1535,6 +1536,7 @@ function paintRegions(hour: number) {
     root.style.setProperty('--mint-text', rgbVar(WARM_WHITE));
     root.style.setProperty('--soft-text', rgbVar(WARM_WHITE));
     root.style.setProperty('--dark', '0');
+    eveningInk(hour, true, lowBg);
     return;
   }
   offB(footEl);
@@ -1546,8 +1548,62 @@ function paintRegions(hour: number) {
   root.style.setProperty('--mint-text', rgbVar(lit ? SOFT : MINT_LIGHT));
   root.style.setProperty('--soft-text', rgbVar(lit ? SOFT : CREAM));
   root.style.setProperty('--dark', lit ? '0' : '1');
+  eveningInk(hour, lit === 1, lowBg);
+}
+/** after the sunset the words low over the horizon grow a little clearer where the sky behind each of them is bright, and go
+ *  back to what they were as it darkens. No threshold, only as much as that spot needs; from the sunset itself, so the
+ *  signature never drops when the sky turns from bright to dusk. The smile's own colours after a tap aren't touched */
+const lowWords = [
+  { el: $('.smile__text'), ink: '--ask-ink', base: 0.92 }, { el: $('.smile__btn'), ink: '--face-ink', base: 0.9 }, { el: $('.signature'), ink: '--sign-ink', base: 0.72 },
+];
+let lowCtx: CanvasRenderingContext2D | null = null;
+let lowInk = false;
+/** where they stand, asked before any colour changes: asking after makes the browser lay the page out again there and then */
+let lowAt: DOMRect[] = [], lowK = 0;
+function whereLow(hour: number) {
+  const m = (hour - SET) * 60;
+  lowAt = m > -15 && m < 46 && footEl ? [footEl, ...lowWords.map((w) => w.el)].map((e) => e?.getBoundingClientRect() ?? new DOMRect()) : [];
+  if (lowAt.length) lowK = canvas.width / canvas.clientWidth;
+}
+function eveningInk(hour: number, lit: boolean, low: RGB | null) {
+  const m = (hour - SET) * 60, [box, ...at] = lowAt, k = lowK;
+  // (the sun slid back up past the sunset: the sky may still count as dusk for a moment; the words are already the day's)
+  const back = lowInk && !lit && m <= 0 && m > -15;
+  if ((m <= 0 && !back) || m >= 46 || !VERSION_B || skyOnly?.on || !box?.width || !k || !low || (import.meta.env.DEV && preview.oldWords)) {
+    if (lowInk) for (const { ink } of lowWords) footEl?.style.removeProperty(ink);
+    lowInk = false;
+    return;
+  }
+  // the sky behind all three, read once and small (each reading of the canvas can cost a frame)
+  const c = (lowCtx ??= Object.assign(document.createElement('canvas'), { width: 24, height: 32 }).getContext('2d', { willReadFrequently: true })!);
+  c.clearRect(0, 0, 24, 32);
+  c.drawImage(canvas, box.left * k, box.top * k, box.width * k, box.height * k, 0, 0, 24, 32);
+  const d = c.getImageData(0, 0, 24, 32).data;
+  const cut = (v: number, n: number) => Math.min(n, Math.max(0, v));
+  const behind = (e: DOMRect): RGB => {
+    const sum: RGB = [0, 0, 0];
+    const x0 = Math.floor(cut(((e.left - box.left) / box.width) * 24, 23)), x1 = Math.max(x0 + 1, Math.ceil(cut(((e.right - box.left) / box.width) * 24, 24)));
+    const y0 = Math.floor(cut(((e.top - box.top) / box.height) * 32, 31)), y1 = Math.max(y0 + 1, Math.ceil(cut(((e.bottom - box.top) / box.height) * 32, 32)));
+    const n = (x1 - x0) * (y1 - y0);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * 24 + x) * 4; sum[0] += d[i] / n; sum[1] += d[i + 1] / n; sum[2] += d[i + 2] / n; }
+    return sum;
+  };
+  const out = 1 - ease(40, 46, m), soft = ease(0, 6, m);
+  // a phone on its side: down there it was dusk before the sunset (the sky darkens evenly, so the sunset can be read back
+  // from now), and the words were already the evening's. There all of it comes slowly; elsewhere they were the day's
+  const wasDusk = ease(1.04, 1.14, contrast(low, CREAM) / contrast(low, MIDNIGHT) - 0.06 * Math.min(6, m)), start = 1 - wasDusk * (1 - soft);
+  for (const [i, { el, ink, base }] of lowWords.entries()) {
+    if (!el) continue;
+    const sign = ink === '--sign-ink', from = sign && lit ? 1 : base; // (the signature is at its fullest over a bright sky already)
+    // how much: nothing where warm white would reach 7:1, all of it at 4.9:1. Warm white at once, as over the bright sky
+    // before it, so nothing shows when that turns to dusk; the strength comes slowly
+    const white = start * (back ? 1 : out * ease(0, 1, (7 - contrast(behind(at[i]), WARM_WHITE)) / 2.1)), full = sign ? white : white * soft;
+    footEl!.style.setProperty(ink, `rgb(${mix(lit ? WARM_WHITE : CREAM, WARM_WHITE, white).map((v) => v.toFixed(1)).join(' ')} / ${(from + (1 - from) * full).toFixed(3)})`);
+  }
+  lowInk = true;
 }
 if (import.meta.env.DEV) (window as unknown as { __sides: unknown }).__sides = sides;
+const preview = { oldWords: false, repaint: () => paintRegions(clock.light()) }; // (local preview only: dev-afterglow.ts)
 
 // ───────── time slider ─────────
 const dial = $<HTMLInputElement>('[data-dial]')!;
@@ -1973,7 +2029,14 @@ if (import.meta.env.DEV) void import('../styles/dev.css');
 if (import.meta.env.DEV && devQ) {
   document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky') || devQ.has('pal') || devQ.has('form') || devQ.has('t') || devQ.has('play') || devQ.has('days') || devQ.has('season'));
 }
-if (import.meta.env.DEV && devQ?.has('way')) { // local preview: where the light is, by the seasons (dev-sunway.ts)
+if (import.meta.env.DEV && devQ?.has('glow')) { // local preview: the light after the sunset (dev-afterglow.ts)
+  document.querySelectorAll<HTMLElement>('.dev-note').forEach((el) => { el.style.display = 'none'; });
+  quiet.dev!.on = false;
+  void import('./dev-afterglow').then(({ mountAfterglow }) => mountAfterglow({
+    q: devQ, dial, place() { placeDial(clock.hour()); }, clear() { if (helloT.length) helloDone(); },
+    weather(k, ms) { devSky = k; skyWeather(ms); }, quiet: quiet.dev!, words: preview,
+  }));
+} else if (import.meta.env.DEV && devQ?.has('way')) { // local preview: where the light is, by the seasons (dev-sunway.ts)
   document.querySelectorAll<HTMLElement>('.dev-note').forEach((el) => { el.style.display = 'none'; });
   quiet.dev!.on = false;
   void import('./dev-sunway').then(({ mountSunway }) => mountSunway({

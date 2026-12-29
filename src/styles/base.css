@@ -1692,7 +1692,7 @@ a {
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: rgb(var(--ink) / 0.9);
+  color: var(--face-ink, rgb(var(--ink) / 0.9)); /* the --…-ink of these three: only after the sunset (eveningInk in page.ts) */
   cursor: pointer;
   transition:
     color 600ms var(--ease),
@@ -1832,7 +1832,7 @@ a {
   font-size: 0.72rem;
   letter-spacing: 0.04em;
   line-height: 1.6;
-  color: rgb(var(--ink) / 0.92); /* ~10% clearer */
+  color: var(--ask-ink, rgb(var(--ink) / 0.92)); /* ~10% clearer */
 }
 
 .smile__ask,
@@ -1918,7 +1918,7 @@ a {
   font-size: 1.12rem;
   letter-spacing: 0.01em;
   /* a little stronger when the horizon behind it is bright (set by page.ts) */
-  color: rgb(var(--sig-ink, var(--ink)) / var(--sig-a, 0.5));
+  color: var(--sign-ink, rgb(var(--sig-ink, var(--ink)) / var(--sig-a, 0.5)));
   text-shadow: 0 0 14px rgb(var(--halo) / var(--sig-halo, 0.35));
 }
 

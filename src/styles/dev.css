@@ -62,7 +62,16 @@
 .dev-way input:not([type='range']) { min-height: 26px; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 6px; background: none; color: #fff; font: inherit; color-scheme: dark; }
 .dev-way input[type='range'] { width: 100%; }
 .dev-way-dot { position: fixed; left: calc(6px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 60; width: 30px; height: 30px; border: 0; border-radius: 50%; background: radial-gradient(circle, rgb(255 255 255 / 0.4) 0 4px, transparent 5px); }
-:root[data-sky-only] .dev-way, :root[data-sky-only] .dev-way-dot { display: none; }
+.dev-touch { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); z-index: 61; width: min(400px, calc(100vw - 20px)); padding: 4px 8px; border-radius: 14px; background: rgb(10 14 30 / 0.42); color: #fff; font: 14px/1.2 var(--font-thai); -webkit-user-select: none; user-select: none; }
+.dev-touch[hidden] { display: none; }
+.dev-touch > div { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.dev-touch button { flex: 1 1 auto; min-height: 44px; padding: 0 6px; border: 1px solid rgb(255 255 255 / 0.28); border-radius: 10px; background: none; color: #fff; font: inherit; white-space: nowrap; touch-action: manipulation; }
+.dev-touch button.is-on { background: rgb(133 224 212 / 0.35); }
+.dev-touch input { flex: 1; min-width: 0; height: 40px; margin: 0; touch-action: none; }
+.dev-touch output { flex: 0 0 84px; text-align: right; }
+.dev-way-dot.is-touch { top: calc(56px + env(safe-area-inset-top)); bottom: auto; width: 44px; height: 44px; }
+.dev-touch ~ .dev-way button, .dev-touch ~ .dev-way input:not([type='range']) { min-height: 40px; font-size: 16px; }
+:root[data-sky-only] .dev-touch, :root[data-sky-only] .dev-way, :root[data-sky-only] .dev-way-dot { display: none; }
 @media (max-width: 760px) {
   .dev-way { max-height: 38vh; padding: 6px 8px; }
   .dev-way > div { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

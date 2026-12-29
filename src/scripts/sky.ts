@@ -15,6 +15,7 @@ import { lightOf } from './season';
 import { along, bowAt, sunAt, way } from './sunway';
 import { blueHour } from './bluehour';
 import { createVenus } from './venus';
+import { createAfterglow } from './afterglow';
 import { createFirstKiss } from './firstkiss';
 import { LEAST, leastOf, makeStar, nextGap as meteorGap, pairNow, pickShower, review, tonightAt, type Look } from './meteors';
 import { recolour } from './palettes';
@@ -891,6 +892,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   }
 
   const firstLight = createFirstLight();
+  const glow = createAfterglow();
   let otherSide: ReturnType<typeof createVenus> | null = createVenus();
   let kissing: ReturnType<typeof createFirstKiss> | null = createFirstKiss();
   let opened = true; // the page has only just opened
@@ -1148,7 +1150,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     }
 
     rainbow(s);
-    sun(s);
+    if (!glow.air(ctx, s, { W, H, dt, weather: weatherWant, palette, quick: still || away, rest })) sun(s); // (from 18:50 on, the light that stays)
     firstLight(ctx, plain, { W, H, dt, still, clear: cloudClear, line: cornerLine, weather: weatherWant }, away); // 1 January, far behind every other cloud
 
     // clouds: white shapes on their own layer, tinted top → underside, then laid over the sky
@@ -1226,6 +1228,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         lctx.fillStyle = rg;
         lctx.fillRect(0, 0, W, H);
       }
+      glow.clouds(lctx, { W, H }, all, there);
       quiet.over(lctx, light);
       first(() => kissing?.over(lctx, light));
       dayLight?.over(lctx, lit);
