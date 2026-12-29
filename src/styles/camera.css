@@ -1,0 +1,129 @@
+/* A Little Sky to Keep (camera.ts, preview.ts; the film: film.css) */
+
+/* the little camera, in the very place (and box) of the envelope: see .env in base.css */
+.cam-slot {
+  --cam-line: 1.156; /* (of the drawing's 20 units, 18 px: the same line as the envelope's) */
+  /* no height of its own: the words of the header stay exactly where they are without it (an inline-block as tall as the
+     envelope pushes them 2.9 px down) */
+  position: relative;
+  display: inline-block;
+  width: 2.07em;
+  height: 0;
+  margin-left: 0.55em;
+}
+.cam-slot > .env,
+.cam { position: absolute; left: 0; top: auto; bottom: calc(3.5px - 0.62em); margin: 0; width: 100%; height: 1.863em; }
+.cam-slot.is-going > .env { opacity: 0; visibility: hidden; transition: opacity 1s cubic-bezier(0.45, 0, 0.55, 1), visibility 0s 1s; }
+.cam {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.cam.is-in { opacity: 1; visibility: visible; }
+.cam-slot.is-swap .cam.is-in { transition: opacity 1.6s cubic-bezier(0.45, 0, 0.55, 1); }
+/* where a finger can land: 44 × 44, but it begins after the name (whose own tap place ends there) */
+.cam::before { content: ''; position: absolute; left: -4px; top: 50%; width: 44px; height: 44px; margin-top: -22px; }
+.cam__svg {
+  position: absolute;
+  left: 0;
+  bottom: 2.2px; /* its base sits where the envelope's does */
+  margin-left: calc(1.5px - var(--cam-in, 0px)); /* (--cam-in: a little closer to the name where the screen ends, page.ts) */
+  width: 18px;
+  height: auto;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--cam-line);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+  /* softer by day (0.27), when the name should be read first and the haze fills the small gaps in the drawing; whole (0.45) from
+     the blue hour on (--cam-night, camera.ts), and under a mouse at any hour. The lines themselves stay as bright as ever */
+  filter: drop-shadow(0 0 1.5px rgb(255 238 214 / calc(0.27 + 0.18 * var(--cam-night, 1))));
+  transition: opacity 0.5s ease, filter 0.5s ease;
+}
+@media (hover: hover) { .cam:hover .cam__svg { opacity: 1; filter: drop-shadow(0 0 1.5px rgb(255 238 214 / 0.45)); } }
+.cam__fine { stroke-width: calc(var(--cam-line) * 0.72); }
+.cam__silver { fill: currentColor; stroke: none; }
+.cam__sky .cam__glint { fill: none; stroke: rgb(var(--cam-hor, 215 226 240)); stroke-width: 1.05; }
+/* the closed shutter is a light, dull silver, not the white of the lines: a lens going white would look like a flash */
+.cam__blade { fill: #bfc3c9; stroke: none; transform: translateY(4.05px); }
+.cam__blade--edge.cam__blade--edge { fill: none; stroke: #505a70; stroke-width: 0.34; stroke-linecap: butt; }
+.cam__six { transform-origin: 11.5px 8.35px; }
+.cam:focus { outline: none; }
+.cam:focus-visible { outline: 1px solid rgb(var(--accent) / 0.8); outline-offset: 3px; border-radius: 4px; }
+
+/* it didn't work: a few quiet words under the name (camera.ts missed) */
+.cam-sorry { position: absolute; left: 0; top: calc(100% + 0.55em); white-space: nowrap; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.04em; line-height: 1.6; opacity: 0; transition: opacity 1.4s ease; pointer-events: none; }
+.cam-sorry.is-in { opacity: 0.92; transition-duration: 0.7s; }
+
+/* the picture just taken, standing still in front of a sky that goes on */
+.print {
+  /* room for the words under it, and enough sky all round to tap */
+  --under: 84px;
+  --over: 40px;
+  --words: 52px;
+  --w: min(78vw - var(--safe-l) - var(--safe-r), (100vh - var(--safe-t) - var(--safe-b) - var(--under) - var(--over)) * var(--ar, 1), 78vh * var(--ar, 1));
+  position: fixed; inset: 0; z-index: 60; box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0;
+  padding: calc(var(--safe-t) + 12px) var(--safe-r) calc(var(--safe-b) + 12px) var(--safe-l);
+  overflow: hidden; overscroll-behavior: contain;
+  background: rgb(6 10 24 / 0); color: rgb(var(--ink)); outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@supports (height: 100dvh) { .print { --w: min(78vw - var(--safe-l) - var(--safe-r), (100dvh - var(--safe-t) - var(--safe-b) - var(--under) - var(--over)) * var(--ar, 1), 78dvh * var(--ar, 1)); } }
+.print[open] { display: grid; place-items: center; }
+.print::backdrop { background: none; }
+.print.is-in { background: rgb(6 10 24 / 0.5); transition: background-color 0.6s var(--soft); }
+/* what comes when: the picture and its film 0–500 ms, the words 150–800. Going back: everything as one */
+.print { --soft: cubic-bezier(0.45, 0, 0.55, 1); --say: 0.65s var(--soft) 0.15s; }
+.print__pic, .film__burn, .print .film, .print__say { opacity: 0; }
+.print.is-in :is(.print__pic, .film__burn, .film, .print__say) { opacity: 1; }
+.print.is-in :is(.print__pic, .film__burn, .film) { transition: opacity 0.5s var(--soft); }
+.print.is-out { opacity: 0; pointer-events: none; transition: opacity 0.46s var(--soft), background-color 0.6s var(--soft); }
+.print__all { display: grid; justify-items: center; }
+.print__sky { position: relative; width: calc(var(--w)); aspect-ratio: var(--ar); }
+.print__img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-touch-callout: default; user-select: auto; -webkit-user-select: auto; }
+/* someone may hold the words instead of the picture: the picture's own box reaches down behind them (padding), so it is the
+   picture that is held there too. Safari lifts only what is inside the padding: the picture as it is, never stretched */
+.print[data-keep='hold'] img.print__img { box-sizing: border-box; height: calc(100% + var(--words)); padding-bottom: var(--words); }
+.print[data-keep='hold'] .print__say { pointer-events: none; color: rgb(var(--ink) / calc(1 - 0.08 * var(--dark, 1))); } /* (full strength by day: over 4.5:1 on the brightest mornings, with nothing behind them) */
+/* the words: made you smile?'s own type */
+.print__say {
+  margin: 8px 0 0; padding: 13px 24px; min-height: 44px; box-sizing: border-box; border: 0; background: none;
+  font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.04em; line-height: 18px; color: rgb(var(--ink) / 0.92);
+  transition: opacity var(--say);
+}
+.print__pic { position: absolute; inset: 0; }
+p.print__say { position: relative; -webkit-user-select: none; user-select: none; }
+/* a computer's. At rest: only the words, warm white and quiet, nothing behind them. With a mouse on them they light up by
+   themselves, the way the name in the tag does it, in the same time; and it only ever grows out and goes back. White, by day as
+   well. (Never on a touch screen, where a hover would stay) */
+.print__keep { position: relative; display: inline-flex; align-items: center; cursor: pointer; color: rgb(var(--ink)); transition: opacity var(--say), color 0.9s var(--ease); }
+.print__keep::before {
+  content: ''; position: absolute; inset: -6px -8px; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(255 248 236 / calc(0.1 + 0.2 * var(--dark, 1))), rgb(255 248 236 / calc(0.06 + 0.07 * var(--dark, 1))) 45%, rgb(255 248 236 / 0.03) 72%, rgb(255 248 236 / 0));
+  opacity: 0; transition: opacity 0.9s var(--ease);
+}
+.print__keep span { position: relative; text-shadow: 0 0 8px rgb(255 248 236 / 0); transition: filter 0.9s var(--ease), text-shadow 0.9s var(--ease); }
+.print__keep:focus { outline: none; }
+.print__keep:focus-visible { color: #fff; outline: 1px solid rgb(255 248 236 / 0.85); outline-offset: -4px; border-radius: 8px; }
+.print__keep:focus-visible::before { opacity: calc(0.22 * var(--dark, 1)); }
+.print__keep:focus-visible span { filter: drop-shadow(0 0 3px rgb(255 248 236 / 0.52)) drop-shadow(0 0 9px rgb(255 248 236 / 0.42)); text-shadow: 0 0 8px rgb(255 248 236 / calc(0.35 * var(--dark, 1))); }
+@media (hover: hover) and (pointer: fine) {
+  .print__keep:hover { color: #fff; }
+  .print__keep:hover::before { opacity: calc(0.22 * var(--dark, 1)); }
+  .print__keep:hover span { filter: drop-shadow(0 0 3px rgb(255 248 236 / 0.52)) drop-shadow(0 0 9px rgb(255 248 236 / 0.42)); text-shadow: 0 0 8px rgb(255 248 236 / calc(0.35 * var(--dark, 1))); }
+}
+.print .print__keep:active span { filter: drop-shadow(0 0 3px rgb(255 248 236 / 0.26)) drop-shadow(0 0 9px rgb(255 248 236 / 0.2)); transition-duration: 0.14s; }
+/* the way back for a keyboard or a screen reader: seen only when the keyboard is on it */
+.print__back { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 8px); translate: -50% 0; padding: 4px 14px; border: 0; background: none; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.04em; color: rgb(var(--ink)); opacity: 0; pointer-events: none; }
+.print__back:focus-visible { opacity: 0.92; outline: 1px solid rgb(var(--accent) / 0.8); outline-offset: -4px; border-radius: 8px; }
+@media (orientation: landscape) and (max-height: 480px) { .print { --under: 56px; --over: 28px; --words: 46px; padding-block: 6px calc(var(--safe-b) + 4px); } .print__say { margin-top: 2px; } }
+@media (prefers-reduced-motion: reduce) {
+  .print, .print.is-in, .print.is-out, .print.is-in .print__pic, .print.is-in .film__burn, .print.is-in .film, .print__say, .print__keep, .print__keep::before, .print__keep span, .cam-sorry, .cam-sorry.is-in { transition-duration: 0.01s !important; transition-delay: 0s !important; }
+}

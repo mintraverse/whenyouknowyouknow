@@ -207,6 +207,9 @@ export const constellations = createConstellations();
 
 const listeners: ((s: SkyState) => void)[] = [];
 export const onSky = (cb: (s: SkyState) => void) => listeners.push(cb);
+/** is there a whole sky on the canvas right now? False until the first frame is finished, whenever the canvas has just been
+ *  emptied (a new size), after the page was away, and when a frame broke off half way: true again with the next whole frame */
+export const skyDrawn = { whole: false };
 /**
  * A soft place where the clouds thin out as they pass (version B: behind the white smile and its words).
  * page.ts sets the centre and size in CSS px and how much to thin (0…1); the sky eases towards it.
@@ -512,6 +515,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   }
 
   function build() {
+    skyDrawn.whole = false;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth;
     H = window.innerHeight;
@@ -897,6 +901,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   let lastFrame = 0;
   let blueIn = -1; // how much of the Blue Hour the weather lets through now
   function frame(now: number, dt: number) {
+    skyDrawn.whole = false; // (until its last stroke)
     const away = now - lastFrame > 3000; // no frames for a while: the page was in the background
     followDay(dt, away);
     lastFrame = now;
@@ -1274,6 +1279,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       c.wonder.style.transform = `translate(${(c.x + c.w * 0.72 + c.spark.x * k).toFixed(1)}px, ${(c.y + c.h * 0.28 + c.spark.y * k).toFixed(1)}px)`;
     }
 
+    skyDrawn.whole = !ctx.isContextLost?.();
     for (const cb of listeners) cb(s);
   }
 
@@ -1282,8 +1288,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   const loop = (now: number) => {
     const dt = Math.min(100, now - last);
     last = now;
+    raf = requestAnimationFrame(loop); // (first, so that one frame that breaks off isn't the last)
     frame(now, dt);
-    raf = requestAnimationFrame(loop);
   };
 
   // local preview only: ?seed=7 draws the very same clouds each time, to compare one weather with another
@@ -1336,6 +1342,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     };
   if (import.meta.env.DEV) (window as unknown as { __breeze: unknown }).__breeze = { get list() { return clouds; }, room, kept, drawLive };
   mountBreeze(canvas);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) skyDrawn.whole = false; });
+  canvas.addEventListener('contextlost', () => { skyDrawn.whole = false; });
   let resizeT = 0;
   window.addEventListener('resize', () => {
     clearTimeout(resizeT);
@@ -1343,6 +1351,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       // phones resize the height when the address bar slides; keep the same clouds and stars then
       if (window.innerWidth === W && Math.abs(window.innerHeight - H) < 160) {
         H = window.innerHeight;
+        skyDrawn.whole = false;
         canvas.height = Math.round(H * dpr);
         layer.height = canvas.height;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

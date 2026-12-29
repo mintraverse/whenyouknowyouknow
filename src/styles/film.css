@@ -1,0 +1,17 @@
+/* A Little Sky to Keep: the film the picture is on (film.ts, burn.ts) */
+.film { position: absolute; left: 0; top: 0; display: block; overflow: visible; pointer-events: none; }
+/* the cut edge of each hole catches a little light: at night it's what tells the hole from the film */
+.film__rim { fill: none; stroke: rgb(214 224 250 / calc(0.34 - 0.3 * min(1, 2.4 * var(--light, 0.2)))); stroke-width: 0.7; }
+/* Vintage Amber (its colours, place by place: ink.ts), and a breath of the same colour round it */
+.film__ink text { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0.13em; }
+.film__ink .film__no { font-weight: 700; }
+.film__piece[data-on='dark'] .film__ink { filter: drop-shadow(0 0 1.2px rgb(14 20 44 / calc(0.25 + 2 * var(--light, 0.1)))); }
+.film__halo { opacity: 0.42; }
+.film__piece[data-on='light'] .film__halo { opacity: 0.26; }
+/* light that got in along the edge: still, and nothing to touch */
+.film__burn { position: absolute; display: block; pointer-events: none; }
+/* on a phone: a mask also ends where things can be touched, so the masked box itself reaches down behind the words, and the
+   picture in it stays where it was */
+.print[data-punched][data-keep='hold'] .print__pic { bottom: calc(-1 * var(--words)); }
+.print[data-punched][data-keep='hold'] img.print__img { height: 100%; }
+.print[data-punched][data-keep='hold'] canvas.print__img { height: calc(100% - var(--words)); }

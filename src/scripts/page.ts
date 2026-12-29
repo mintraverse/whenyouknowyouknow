@@ -18,7 +18,12 @@ if (devQ?.get('night') && /^\d{2}-\d{2}$/.test(devQ.get('night')!)) forceEvening
 if (devQ?.get('day') && /^\d{2}-\d{2}$/.test(devQ.get('day')!)) forceDay(devQ.get('day')); // ?day=12-25: today's date
 import { isSecretMinute, starAt } from './constellations';
 import { note as liveNote, type Note } from '../data/note';
-import { isNoteActive, mountNote, setReadId } from './note';
+import { isNoteActive, mountNote, readId, setReadId } from './note';
+import { mountCamera, type Camera } from './camera';
+import { mountDarkroom } from './yoursky';
+import { mountPreview } from './preview';
+import { waits } from './waits';
+import { skyTime } from './timeline';
 import { DAILY, paletteOf, thaiDay, type PaletteId } from './daily';
 import { codeOf, wordsDay } from './words';
 import { breeze } from './breeze';
@@ -26,7 +31,7 @@ import { mountFavicon } from './favicon';
 import { mountSkyOnly } from './skyonly';
 import { lightOf } from './season';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
-import { clock, cloudClear, wordsClear, constellations, cornerLine, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, type RGB, type SkyState } from './sky';
+import { clock, cloudClear, wordsClear, constellations, cornerLine, holdPalette, mix, moonSky, mountSky, onSky, phaseCue, quiet, setCloudWeather, shootingStarAt, shootingStarNear, skyDrawn, type RGB, type SkyState } from './sky';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string) => Array.from(document.querySelectorAll<T>(s));
@@ -121,7 +126,7 @@ function wordsOf(p: (typeof phases)[number], day: number) {
 }
 
 function clearWhisper() {
-  whisperT.forEach(clearTimeout);
+  whisperT.forEach((t) => waits.clear(t));
   whisperT = [];
 }
 
@@ -295,8 +300,8 @@ if (timeTap && wxEl) {
 
 function revealDial(afterMs = 0) {
   if (dialIn || !dialWrapEl) return;
-  clearTimeout(dialT);
-  dialT = window.setTimeout(() => {
+  waits.clear(dialT);
+  dialT = waits.set(() => {
     if (dialIn) return;
     dialIn = true;
     dialWrapEl.inert = false;
@@ -320,7 +325,7 @@ let dialUsedAt = -Infinity;
 let dialBackT = 0;
 function dialStepsBack() {
   if (!dialIn || !dialWrapEl || reduced()) return;
-  clearTimeout(dialBackT);
+  waits.clear(dialBackT);
   if (dragging || performance.now() - dialUsedAt < 2500 || dialWrapEl.querySelector(':focus-visible')) return;
   closeWeather(true);
   dialWrapEl.inert = true;
@@ -328,17 +333,17 @@ function dialStepsBack() {
 }
 function dialComesBack(afterMs: number) {
   if (!dialWrapEl?.classList.contains('is-away')) return;
-  clearTimeout(dialBackT);
-  dialBackT = window.setTimeout(() => {
+  waits.clear(dialBackT);
+  dialBackT = waits.set(() => {
     dialWrapEl.inert = false;
     dialWrapEl.classList.remove('is-away');
   }, afterMs);
 }
 
 function scheduleNudge(afterMs: number) {
-  clearTimeout(nudgeWaitT);
+  waits.clear(nudgeWaitT);
   if (nudged || !nudgeEl) return;
-  nudgeWaitT = window.setTimeout(showNudge, afterMs + QUIET);
+  nudgeWaitT = waits.set(showNudge, afterMs + QUIET);
 }
 
 function showNudge() {
@@ -364,17 +369,17 @@ function showNudge() {
   constellations.hold(true); // no new lines in the sky while it asks; a shown group steps back
   // once the line is fully in (1.8 s) and a beat later (600 ms), the face takes one deep breath:
   // its halo swells ~20% brighter and wider over 1.8 s, then lets it out over 2.6 s, once
-  nudgeT.push(window.setTimeout(() => smileBtn?.classList.add('is-listening'), 1800 + 600));
-  nudgeT.push(window.setTimeout(() => endNudge(false), 1800 + 7000)); // holds 7 s, then fades out over 2.5 s
+  nudgeT.push(waits.set(() => smileBtn?.classList.add('is-listening'), 1800 + 600));
+  nudgeT.push(waits.set(() => endNudge(false), 1800 + 7000)); // holds 7 s, then fades out over 2.5 s
   */
 }
 
 /** quick = they smiled (fades with the smile), otherwise the slow 2.5 s fade */
 function endNudge(quick: boolean) {
-  clearTimeout(nudgeWaitT);
+  waits.clear(nudgeWaitT);
   if (!nudgeOn || !nudgeEl) return;
   nudgeOn = false;
-  nudgeT.forEach(clearTimeout);
+  nudgeT.forEach((t) => waits.clear(t));
   nudgeT = [];
   nudgeEl.classList.toggle('is-leaving', quick);
   nudgeEl.classList.remove('is-in');
@@ -437,7 +442,7 @@ function xmasStars(tree: SVGSVGElement) {
   wrap.hidden = false;
   void wrap.offsetWidth; // let them exist (unseen) first, so they melt in instead of popping
   hello.classList.add('is-xmas');
-  const at = (ms: number, fn: () => void) => helloT.push(window.setTimeout(fn, ms));
+  const at = (ms: number, fn: () => void) => helloT.push(waits.set(fn, ms));
   const fly = (src: SVGSVGElement, to: SVGGraphicsElement | null, ms: number, done: () => void, warm = false) => {
     if (!to) return;
     const hr = hello.getBoundingClientRect();
@@ -484,12 +489,12 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
   if (first) { phaseOn = true; phaseCue('in'); }
   else if (phaseOn) { phaseOn = false; phaseCue('cancel'); } // cut short: the sky goes back to its own timing
   endNudge(false); // never two voices at once
-  if (!dialIn) clearTimeout(dialT); // about to come in for the first time: after these words instead
+  if (!dialIn) waits.clear(dialT); // about to come in for the first time: after these words instead
   dialStepsBack();
   const old = whisper.querySelectorAll('.line');
   old.forEach((el) => el.classList.remove('is-in'));
   const swap = old.length ? 700 : 0;
-  whisperT.push(window.setTimeout(() => {
+  whisperT.push(waits.set(() => {
     whisper.replaceChildren(...lines.map((text) => {
       const p = document.createElement('p');
       p.className = `line line--${kind === 'wish' || kind === 'greet' ? 'wonder' : kind}${text === giftDay ? ' line--gift' : giftWords.includes(text) ? ' line--gift-words' : ''}`;
@@ -644,7 +649,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
     // three stay 9 s and leave together (Mintra, 2026-12-27)
     const gift = lines[0] === giftDay;
     const inAt = (i: number) => (gift && i ? (reduced() ? 6160 : 4060) + (i - 1) * gap : 60 + i * gap);
-    ps.forEach((p, i) => whisperT.push(window.setTimeout(() => p.classList.add('is-in'), inAt(i))));
+    ps.forEach((p, i) => whisperT.push(waits.set(() => p.classList.add('is-in'), inAt(i))));
     // +600 ms because the fade-in is now 2.2 s (was 1.6 s): the time it reads fully clear stays the same
     // the name's secret is one short line: 5 s fully clear (Mintra, 2026-12-23; was ~10 s when it had two lines)
     // the wish stays ~7 s once both lines are clear: time to actually make one
@@ -655,7 +660,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       : gift ? inAt(ps.length - 1) + 2200 + 9000
       : kind === 'greet' ? (intro && !reduced() ? icon === 'fireworks' ? NY_HOLD : introHold(ps.length) + (icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (ps.length - 1) * gap)
       : 7100;
-    whisperT.push(window.setTimeout(() => {
+    whisperT.push(waits.set(() => {
       ps.forEach((p) => p.classList.remove('is-in'));
       if (first) {
         phaseOn = false;
@@ -709,13 +714,13 @@ function maybeSayPhase(force = false) {
 const hello = $('[data-hello]');
 let helloT: number[] = [];
 const helloDone = () => {
-  helloT.forEach(clearTimeout);
+  helloT.forEach((t) => waits.clear(t));
   helloT = [];
   hello?.classList.add('is-out');
   // the hello was skipped (the dial moved): if no words come up after all, the sky keeps its own timing
   window.setTimeout(() => { if (!phaseOn) phaseCue('cancel'); }, 900);
 };
-const helloAt = (ms: number, fn: () => void) => { helloT.push(window.setTimeout(fn, ms)); };
+const helloAt = (ms: number, fn: () => void) => { helloT.push(waits.set(fn, ms)); };
 /** the hello's place in the sky as it was before anything happened there (at midnight the smile has come and gone) */
 function freshHello() {
   if (!hello) return;
@@ -729,7 +734,7 @@ function freshHello() {
 /** a special day's opening: its drawing first, then its words */
 function openGreeting(greet: NonNullable<ReturnType<typeof greeting>>) {
   if (greet.icon === 'none' && !giftSeen && hello && !reduced()) {
-    if (!dialIn) clearTimeout(dialT); // the dial waits for the words
+    if (!dialIn) waits.clear(dialT); // the dial waits for the words
     dialStepsBack();
     freshHello();
     giftHello(hello, helloAt); // says the words itself, at the end (firstWords)
@@ -830,7 +835,7 @@ if (hello && !reduced() && !isChristmasDay() && !isNewYearDay() && !isMissionDay
   }
 } else {
   // kept in helloT, so the clock's tick waits for it too
-  helloT.push(window.setTimeout(firstWords, (isChristmasDay() || isNewYearDay() || isMissionDay()) && !reduced() ? 500 : 1400));
+  helloT.push(waits.set(firstWords, (isChristmasDay() || isNewYearDay() || isMissionDay()) && !reduced() ? 500 : 1400));
 }
 
 /** the first words of every visit. On a special day the greeting is all the day says (the dial comes in as it fades) */
@@ -1671,7 +1676,7 @@ onSky((s) => {
     lastTick = now;
     placeDial(clock.hour());
     paintRegions(s.hour);
-    if (!dragging && !helloT.length) maybeSayPhase(); // wait for the hello smile first
+    if (!dragging && !helloT.length && !waits.held) maybeSayPhase(); // wait for the hello smile first
     clearForWords(s.hour);
     // Lyra's two minutes: decided only when the dial is let go (never mid-drag, never every frame)
     if (!dragging) constellations.midnight(isSecretMinute(clock.hour() * 60));
@@ -1832,19 +1837,45 @@ if (import.meta.env.DEV && previewNote && devQ?.get('note')) {
   btn('reset', () => go('on', null));
   document.body.append(panel);
 }
-if (isNoteActive(theNote)) {
-  const tagName = $('[data-name]');
-  if (tagName) {
+
+// ───────── A Little Sky to Keep: a little camera beside the name (camera.ts), in the envelope's place ─────────
+// a letter not read yet has the place; once it has been opened, on this device, the camera stays there instead
+let camera: Camera | null = null;
+const tagName = $('[data-name]');
+if (tagName) {
+  const cam = camera = mountCamera(tagName);
+  onSky((s) => cam.sky(s.hor, s.top));
+  const preview = mountPreview(() => pageEls, () => cam.el);
+  const room = mountDarkroom({
+    sky: canvas,
+    ready: () => skyDrawn.whole,
+    lights: () => [moonEl, ...starWonders, treeTop, ...cloudWonders].filter((el): el is HTMLButtonElement => !!el),
+    drawings: () => [...pageEl.querySelectorAll<SVGSVGElement>('.greet-fw')],
+    show: (p) => {
+      // the words in the middle wait too: nothing is missed while the picture is looked at
+      waits.hold(true, [whisper, hello]);
+      return preview.show(p).finally(() => waits.hold(false, [whisper, hello]));
+    },
+    when: () => ({ day: new Date(skyTime.now()), hour: clock.hour() }),
+    shutter: () => cam.press(),
+    failed: () => cam.missed(),
+  });
+  cam.take = () => void room.take();
+
+  if (isNoteActive(theNote) && readId() !== theNote.id) {
+    let env: HTMLElement | null = null;
     littleNote = mountNote(theNote, tagName, pageEl, {
       onOpen: () => {
         hideAside(true);
         endNudge(false);
-        clearTimeout(nudgeWaitT);
+        waits.clear(nudgeWaitT);
         constellations.hold(true); // no new constellation lines while it's read
+        if (env) cam.opened(env);
       },
       onClose: () => {
         constellations.hold(false);
         scheduleNudge(2000);
+        cam.closed();
       },
       need: (x, y, w, h) => {
         const bg = skyIn(x, y, w, h);
@@ -1852,7 +1883,9 @@ if (isNoteActive(theNote)) {
         return Math.min(1, Math.max(0, (4.5 - plain) / 2.5));
       },
     });
-  }
+    env = $('.env');
+    if (env) cam.waiting(env);
+  } else cam.ready();
 }
 
 // ───────── the little tag: one line, or two deliberate lines on narrow phones ─────────
@@ -1860,9 +1893,17 @@ const tag = $('[data-tag]');
 const fitTag = () => {
   if (!tag) return;
   tag.classList.remove('is-stacked');
-  const r = tag.getBoundingClientRect();
-  // keep the same margin on the right as on the left
-  if (r.right > window.innerWidth - r.left) tag.classList.add('is-stacked');
+  camera?.slot.style.removeProperty('--cam-in');
+  const r = tag.getBoundingClientRect(), W = window.innerWidth;
+  // keep the same margin on the right as on the left. (The little camera, 18 px, may come closer to the edge than the words do,
+  // 6 px: it never makes them break)
+  const words = camera ? nameBtn!.getBoundingClientRect().right : r.right, cam = camera ? camera.slot.getBoundingClientRect().left + 1.5 : 0;
+  if (words > W - r.left || cam + 19.5 > W - 6) tag.classList.add('is-stacked');
+  else if (camera) {
+    // on the narrowest screens that keep one line, up to 3 px closer to the name, so the right edge can breathe
+    const spare = W - (cam + 18);
+    if (spare < 16) camera.slot.style.setProperty('--cam-in', `${Math.min(3, 16 - spare).toFixed(1)}px`);
+  }
 };
 fitTag();
 window.addEventListener('resize', fitTag);
