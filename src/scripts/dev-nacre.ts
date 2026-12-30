@@ -1,11 +1,11 @@
-/** local preview only: the clouds of 1 January (nacreous.ts), on any day, and a quick dusk or dawn */
+/** local preview only: the veil of 1 January (nacreous.ts), on any day, and a quick dusk or dawn */
 import type { Tools } from './dev-clouds';
 import { pearls } from './nacreous';
 import { skyTime } from './timeline';
 
 const DAY = 86400000, THAI = 7 * 3600000, PLAY = 60; // s
 /** the hours a quick dusk or dawn goes through (the light does nothing new outside of them) */
-const PLAYS = { dusk: [17.25, 19.9], dawn: [4.5, 7.5] } as const;
+const PLAYS = { dusk: [17.25, 20.8], dawn: [3.4, 7.5] } as const;
 type Play = keyof typeof PLAYS;
 /** auto: only on 1 January, as in the built site (?day=01-01, or a time moved there) */
 type Choice = 'auto' | 'on' | 'off';
@@ -24,7 +24,7 @@ export function mountNacre({ q, row, keep, dial }: Pick<Tools, 'q' | 'row' | 'ke
     keep('nacre', k === 'auto' ? null : k);
     paint();
   }
-  // only the light goes quickly: the clouds keep their own calm pace
+  // only the light goes quickly: the veil keeps its own calm pace
   const time = row('its light');
   const play = (p: Play) => {
     const [a, b] = PLAYS[p], day = Math.floor((skyTime.now() + THAI) / DAY) * DAY - THAI;

@@ -8,7 +8,8 @@
 import { breeze, drift, gusts, kept, mountBreeze, PAD, push, reach, settle, type Drift } from './breeze';
 import { createConstellations } from './constellations';
 import { isFirstDay, paletteOf, thaiDay, type PaletteId } from './daily';
-import { createFirstLight } from './nacreous';
+import { createFirstLight, pearls } from './nacreous';
+import { rooms } from './pearlveil';
 import { forceEvening, isFullMoonNight, isGiftDay, isMissionDay, isSpecialNight, pretendDay } from './nights';
 import { moonSky } from './moonlight';
 import { lightOf } from './season';
@@ -802,10 +803,10 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     return c;
   }
 
-  function rainbow(s: SkyState) {
+  function rainbow(s: SkyState, much: number) {
     // only in the bright middle of the day, fading in after 8:30 and out before 16:30
     const h = s.hour;
-    const a = smooth(Math.min(1, Math.max(0, (h - 8.5) / 1.5))) * smooth(Math.min(1, Math.max(0, (16.5 - h) / 1.5))) * 0.23; // was 0.2
+    const a = smooth(Math.min(1, Math.max(0, (h - 8.5) / 1.5))) * smooth(Math.min(1, Math.max(0, (16.5 - h) / 1.5))) * 0.23 * much; // was 0.2
     if (a < 0.005 || !bow) return;
     // stands across the sky from the sun
     const cx = W * bowAt(h);
@@ -904,6 +905,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
   let opened = true; // the page has only just opened
   let dayLight: ReturnType<typeof createDaylight> | null = null; // (made on 31 May, and not before)
   let lastFrame = 0;
+  let bare = 0; // how far the usual clouds and the rainbow have gone: 1 January's sky is the pearl's alone (nacreous.ts)
   let blueIn = -1; // how much of the Blue Hour the weather lets through now
   function frame(now: number, dt: number) {
     skyDrawn.whole = false; // (until its last stroke)
@@ -912,10 +914,15 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     lastFrame = now;
     const still = reduced();
     const plain = skyAt(clock.light());
-    const through = BLUE_IN[weatherWant];
+    // 1 January, whatever the weather in Chiang Mai: a clear day's Blue Hour, and no other cloud. When the day turns in Thailand the
+    // usual ones melt away, and a day later come back, as slowly as the palettes change
+    const first = isFirstDay(import.meta.env.DEV ? pretendDay() ?? skyDay : skyDay), quick = away || opened || (import.meta.env.DEV && pearls.held !== null);
+    const alone = first && !rooms.lost;
+    bare = quick ? +alone : Math.min(1, Math.max(0, bare + (alone ? 1 : -1) * (dt / PALETTE_MELT)));
+    const usual = 1 - smooth(bare), through = BLUE_IN[first ? 'clear' : weatherWant];
     blueIn = still || away || blueIn < 0 ? through : blueIn + (through - blueIn) * Math.min(1, dt / 8000);
     // (what brings its own light keeps the light it was made in: the Quiet Moment, 1 January, 31 May's sun)
-    const rest = isFirstDay(import.meta.env.DEV ? pretendDay() ?? skyDay : skyDay) || isGiftDay(skyTime.now());
+    const rest = first || isGiftDay(skyTime.now());
     weatherLight.step(dt, lightWant, lightMs, away || opened, rest);
     const s = blueHour(weatherLight.air(plain, (h) => skyAt(h, ORIGINAL)), blueIn, blueDay);
 
@@ -1156,11 +1163,11 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       }
     }
 
-    rainbow(s);
+    rainbow(s, usual);
     weatherLight.veil(ctx, s, W, H, sunAt(s.hour, W, H).x);
     const much = weatherLight.sun(s.hour);
     if (!glow.air(ctx, s, { W, H, dt, weather: weatherWant, palette, quick: still || away, rest, sun: much })) sun(s, much); // (from 18:50 on, the light that stays)
-    firstLight(ctx, plain, { W, H, dt, still, clear: cloudClear, line: cornerLine, weather: weatherWant }, away); // 1 January, far behind every other cloud
+    firstLight(ctx, plain, { W, H, dt, still, clear: cloudClear, line: cornerLine }, away); // 1 January, far behind every other cloud
 
     // clouds: white shapes on their own layer, tinted top → underside, then laid over the sky
     stepClouds(dt);
@@ -1169,7 +1176,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     const drift = import.meta.env.DEV ? (way.hold ? 0 : dt * Math.min(60, skyTime.rate)) : dt;
     forms.step(dt, weatherWant, still, day, weatherMs, clouds);
     // (the timeline belongs to the day too: at night it's the usual sky, all of it)
-    const there = (c: Cloud, by = day) => lerp(c.extra || c.form ? 0 : 1, c.form ? c.a : c.a * smooth(c.p!), by);
+    const there = (c: Cloud, by = day) => usual * lerp(c.extra || c.form ? 0 : 1, c.form ? c.a : c.a * smooth(c.p!), by);
     if (!still) stirClouds(dt, there, s.cA > 0.05);
     const layered = forms.deep; // (31 May: whatever is lower passes in front of the rolls)
     const all = layered ? sky().sort((a, b) => +forms.high(b) - +forms.high(a)) : sky();
@@ -1186,8 +1193,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     opened = false;
     quiet.step(dt, light);
     // some mornings, one cloud and the first light (firstkiss.ts). Should it ever go wrong, the sky goes on without it
-    const first = (f: () => void) => { try { f(); } catch { kissing = null; } };
-    first(() => kissing?.step(light, { dt: import.meta.env.DEV && way.hold ? dt : drift, weather: weatherWant, palette, quick: still || away, rest }));
+    const kiss = (f: () => void) => { try { f(); } catch { kissing = null; } };
+    kiss(() => kissing?.step(light, { dt: import.meta.env.DEV && way.hold ? dt : drift, weather: weatherWant, palette, quick: still || away, rest }));
     if (import.meta.env.DEV) Object.assign(window, { __kissing: kissing?.dev, __light0: light });
     if (s.cA > 0.01) {
       lctx.globalCompositeOperation = 'source-over';
@@ -1240,7 +1247,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
       }
       glow.clouds(lctx, { W, H }, all, there);
       quiet.over(lctx, light);
-      first(() => kissing?.over(lctx, light));
+      kiss(() => kissing?.over(lctx, light));
       dayLight?.over(lctx, lit);
       // thin the clouds softly where the white smile sits (version B by day); a wide feather so no edge shows
       for (const k of [cloudClear, wordsClear]) {
@@ -1261,7 +1268,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
         lctx.restore();
       }
       quiet.under(ctx, light);
-      first(() => kissing?.under(ctx));
+      kiss(() => kissing?.under(ctx));
       dayLight?.under(ctx, lit);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);

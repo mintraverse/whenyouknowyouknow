@@ -28,6 +28,7 @@ import { DAILY, paletteOf, thaiDay, type PaletteId } from './daily';
 import { codeOf, wordsDay } from './words';
 import { breeze } from './breeze';
 import { mountFavicon } from './favicon';
+import { rooms } from './pearlveil';
 import { mountSkyOnly } from './skyonly';
 import { lightOf, SET } from './season';
 import { citiesAt, paintWeather, type CityWeather, type Forecast, type Sky } from './weather';
@@ -1724,6 +1725,19 @@ nowBtn.addEventListener('click', () => {
   dial.focus({ preventScroll: true });
 });
 
+/** 1 January: the veil grows thinner behind the words, while there are any, and behind the time on the dial */
+function clearVeil() {
+  const make = (r: typeof rooms.words, boxes: DOMRect[], much: number, px: number, py: number) => {
+    boxes = boxes.filter((b) => b.width);
+    r.target = boxes.length && !skyOnly?.on ? much : 0;
+    if (!r.target) return;
+    const l = Math.min(...boxes.map((b) => b.left)), e = Math.max(...boxes.map((b) => b.right)), t = Math.min(...boxes.map((b) => b.top)), z = Math.max(...boxes.map((b) => b.bottom));
+    Object.assign(r, { x: (l + e) / 2, y: (t + z) / 2, rx: (e - l) / 2 + px, ry: (z - t) / 2 + py });
+  };
+  const box = (x: Element) => x.getBoundingClientRect();
+  make(rooms.words, [...whisper.querySelectorAll('.line.is-in')].map(box), 0.62, 260, 120);
+  make(rooms.dial, dialEl && Number(getComputedStyle(dialEl).opacity) > 0.05 ? [timeEl, nowEl].filter((x): x is HTMLElement => !!x).map(box) : [], 0.66, 190, 130);
+}
 /** 31 May: in the bright hours the clouds pale a little behind "happy birthday :)" and its two lines, for as long as they're
  *  there. So wide and so soft that it never shows as a place of its own */
 function clearForWords(h: number) {
@@ -1743,6 +1757,7 @@ onSky((s) => {
     lastTick = now;
     placeDial(clock.hour());
     paintRegions(s.hour);
+    if (rooms.on) clearVeil();
     if (!dragging && !helloT.length && !waits.held) maybeSayPhase(); // wait for the hello smile first
     clearForWords(s.hour);
     // Lyra's two minutes: decided only when the dial is let go (never mid-drag, never every frame)
@@ -2144,7 +2159,7 @@ if (import.meta.env.DEV && devQ?.has('air')) { // local preview: the day's light
         if (pal === 'daily') holdPalette(null);
       },
     }));
-    // the clouds of 1 January (dev-nacre.ts). ?day=01-01 (as on the day), ?nacre=on|off, ?light=dusk|dawn, ?nacreseed=3
+    // the veil of 1 January (dev-nacre.ts). ?day=01-01 (as on the day), ?nacre=on|off, ?light=dusk|dawn, ?nacreseed=3
     // 31 May's clouds and light (dev-gift.ts)
     void import('./dev-gift').then(({ mountGift }) => mountGift({ q: devQ, row, keep }));
     // the shooting stars (dev-meteors.ts). ?met=old|new|none|PER…, &on=2027-08-12 (the evening), &h=22:00, &hurry=6
