@@ -479,6 +479,7 @@ function xmasStars(tree: SVGSVGElement) {
 }
 
 /** lines appear one by one, stay ~9 s, then the sky is quiet again */
+let secretUp = false; // the name's secret (or something tapped after it) is up or still melting away: a visit's first words wait for it
 let phaseOn = false; // a phase line is up (or on its way): the night's first shooting star waits for it to fade
 function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'greet', icon: 'tree' | 'fireworks' | 'stars' | 'none' = 'tree', intro = false) {
   // the day's own words (on a special day its greeting stands in for them): the night's first shooting star waits for these
@@ -486,6 +487,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
   // a little note is being read: the day's own words still come (a little dimmer, CSS); anything tapped closes it
   if (littleNote?.isOpen() && kind !== 'phase' && kind !== 'greet') littleNote.close(true);
   clearWhisper();
+  secretUp = kind === 'name' || (secretUp && !first);
   if (first) { phaseOn = true; phaseCue('in'); }
   else if (phaseOn) { phaseOn = false; phaseCue('cancel'); } // cut short: the sky goes back to its own timing
   endNudge(false); // never two voices at once
@@ -493,7 +495,8 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
   dialStepsBack();
   const old = whisper.querySelectorAll('.line');
   old.forEach((el) => el.classList.remove('is-in'));
-  const swap = old.length ? 700 : 0;
+  const face = kind === 'name' && helloGivesWay();
+  const swap = old.length || face ? 700 : 0;
   whisperT.push(waits.set(() => {
     whisper.replaceChildren(...lines.map((text) => {
       const p = document.createElement('p');
@@ -672,6 +675,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       if (greetSaid) helloT = []; // a special day's greeting was the last of the hello
       if (!helloT.length) revealDial(1400); // the first time
     }, hold));
+    whisperT.push(waits.set(() => { secretUp = false; }, hold + 2000));
     scheduleNudge(hold + 2000); // once these lines have melted away (2 s), and the sky has been quiet
   }, swap));
 }
@@ -720,10 +724,23 @@ const helloDone = () => {
   // the hello was skipped (the dial moved): if no words come up after all, the sky keeps its own timing
   window.setTimeout(() => { if (!phaseOn) phaseCue('cancel'); }, 900);
 };
+/** the name tapped while the smile is still there: the smile melts away first, so the secret never comes up over it. The first
+ *  words come after the secret (firstWords). The gift day's box plays on to its end */
+let helloFade: Animation | null = null;
+function helloGivesWay() {
+  if (!helloT.length || helloFade || !hello?.classList.contains('is-eyes') || hello.classList.contains('has-gift')) return false;
+  helloT.forEach((t) => waits.clear(t));
+  helloT = [waits.set(firstWords, 200)];
+  helloFade = hello.animate([{ opacity: getComputedStyle(hello).opacity }, { opacity: 0 }], { duration: 900, easing: 'ease-in-out', fill: 'forwards' });
+  hello.classList.add('is-out');
+  return true;
+}
 const helloAt = (ms: number, fn: () => void) => { helloT.push(waits.set(fn, ms)); };
 /** the hello's place in the sky as it was before anything happened there (at midnight the smile has come and gone) */
 function freshHello() {
   if (!hello) return;
+  helloFade?.cancel();
+  helloFade = null;
   hello.classList.add('is-fresh'); // no transitions: the old face doesn't show again on its way out
   hello.classList.remove('is-eyes', 'is-smiling', 'is-winking', 'is-counting', 'is-out');
   hello.setAttribute('aria-hidden', 'true');
@@ -841,6 +858,8 @@ if (hello && !reduced() && !isChristmasDay() && !isNewYearDay() && !isMissionDay
 /** the first words of every visit. On a special day the greeting is all the day says (the dial comes in as it fades) */
 function firstWords() {
   helloT = [];
+  // the name was tapped while the hello was still on: its secret is read to the end first (Mintra + พี่เมฆ, 2026-12-30)
+  if (secretUp) { helloT = [waits.set(firstWords, 200)]; return; }
   const greet = greeting();
   if (greet) openGreeting(greet);
   else maybeSayPhase(true);
