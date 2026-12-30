@@ -146,7 +146,7 @@ export function createQuiet(seedFrom = 0) {
     wait -= dt;
     if (wait > 0) return;
     const kind = kindAt(e.s.hour);
-    if (!kind || (e.lit && kind === 'rays') || !begin(e, kind, Math.floor(luck() * 1e9))) rest();
+    if (!kind || (e.air ?? 1) < 0.05 || (e.lit && kind === 'rays') || !begin(e, kind, Math.floor(luck() * 1e9))) rest();
   }
   function stop() {
     now = null;
@@ -238,7 +238,7 @@ export function createQuiet(seedFrom = 0) {
     l.save();
     l.globalCompositeOperation = 'source-atop';
     m.lit.forEach((lit, i) => {
-      const a = light(m, m.t - lit.late, e.still) * fits * lit.k * e.there(lit.c);
+      const a = light(m, m.t - lit.late, e.still) * fits * lit.k * e.there(lit.c) * (e.air ?? 1);
       if (a < 0.002) return;
       if (m.kind === 'rays') {
         strong = a;

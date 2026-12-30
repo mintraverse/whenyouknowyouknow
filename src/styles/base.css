@@ -18,6 +18,9 @@
   --accent: 242 196 109;
   --halo: 6 10 24;
   --halo-a: 0.35;
+  /* the one light behind the small words, day and night, the same two white layers as the day's words in the middle: the title, the
+     time, ↺ now, "move the sun", made you smile? (and what follows it) and the signature. No dark edge (Mintra, 2026-12-30) */
+  --word-light: 0 0 4px rgb(255 255 255 / 0.45), 0 0 14px rgb(255 255 255 / 0.5);
 
   --font-serif: 'Instrument Serif', 'Anuphan', Georgia, serif;
   --font-thai: 'Anuphan', system-ui, sans-serif;
@@ -118,7 +121,7 @@ a {
   letter-spacing: 0.06em;
   /* full strength + a soft halo: the top of a daytime sky is mid-blue, where no colour gets much contrast on its own */
   color: rgb(var(--ink));
-  text-shadow: 0 0 8px rgb(var(--halo) / var(--halo-a));
+  text-shadow: var(--word-light);
   white-space: nowrap;
   z-index: 5;
 }
@@ -1406,7 +1409,7 @@ a {
   font-size: 0.66rem;
   letter-spacing: 0.05em;
   color: rgb(var(--dial-ink, var(--ink)) / var(--dial-a, 0.9)); /* by day: #1C2F4A at full strength (page.ts checks it stays ≥ 4.5:1) */
-  text-shadow: 0 0 6px rgb(var(--halo) / calc(var(--halo-a) * 0.8));
+  text-shadow: var(--word-light);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -1428,6 +1431,7 @@ a {
   letter-spacing: 0.05em;
   white-space: nowrap;
   color: rgb(var(--dial-ink, var(--ink)) / var(--now-a, 0.8));
+  text-shadow: var(--word-light);
   cursor: pointer;
   transition:
     opacity 600ms var(--ease),
@@ -1438,7 +1442,7 @@ a {
 .dial__now:hover,
 .dial__now:focus-visible {
   color: rgb(var(--dial-ink, var(--ink)));
-  text-shadow: 0 0 8px rgb(var(--accent) / 0.6);
+  text-shadow: var(--word-light), 0 0 8px rgb(var(--accent) / 0.6);
   outline: none;
 }
 
@@ -1454,6 +1458,7 @@ a {
   text-align: right;
   white-space: nowrap;
   color: rgb(var(--ink) / 0.8);
+  text-shadow: var(--word-light);
   opacity: 0;
   transform: translateY(-0.15em);
   /* a slow, soft melt in (was 1.4 s) */
@@ -1507,7 +1512,7 @@ a {
 /* by keyboard: the time glows softly instead of a ring */
 .dial__rail:has(.dial__time-tap:focus-visible) .dial__time {
   text-shadow:
-    0 0 6px rgb(var(--halo) / calc(var(--halo-a) * 0.8)),
+    var(--word-light),
     0 0 8px rgb(var(--accent) / 0.6);
 }
 .wx {
@@ -1862,6 +1867,7 @@ a {
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
+  text-shadow: var(--word-light);
   cursor: pointer;
 }
 
@@ -1899,6 +1905,7 @@ a {
 .smile__done span:last-child {
   font-size: 0.88em;
   color: rgb(var(--soft-text, var(--ink)) / calc(0.85 - 0.13 * var(--dark, 1)));
+  text-shadow: var(--word-light);
 }
 
 .bloom-particle {
@@ -1919,7 +1926,7 @@ a {
   letter-spacing: 0.01em;
   /* a little stronger when the horizon behind it is bright (set by page.ts) */
   color: var(--sign-ink, rgb(var(--sig-ink, var(--ink)) / var(--sig-a, 0.5)));
-  text-shadow: 0 0 14px rgb(var(--halo) / var(--sig-halo, 0.35));
+  text-shadow: var(--word-light);
 }
 
 /* ───────── small screens ───────── */
@@ -2107,37 +2114,11 @@ a {
   }
 }
 
-/* ───────── version B (trial, ?v=b): white words on a bright sky, held up by a soft dusty-blue shadow ─────────
-   page.ts marks each part whose sky is bright with data-b-lit and gives it --b-need (0 = white reads on its own,
-   1 = the palest sky). Three layers: a close one for the letter edges, a middle one, a wide soft one. */
-[data-v='b'] {
-  --b-shadow:
-    0 0 1px rgb(48 74 105 / calc(0.35 + 0.5 * var(--b-need, 0))),
-    0 0 4px rgb(48 74 105 / calc(0.3 + 0.45 * var(--b-need, 0))),
-    0 0 10px rgb(48 74 105 / calc(0.2 + 0.35 * var(--b-need, 0))),
-    0 0 22px rgb(59 85 114 / calc(0.12 + 0.25 * var(--b-need, 0)));
-}
-[data-v='b'] [data-tag][data-b-lit],
-[data-v='b'] [data-b-lit] .dial__time,
-[data-v='b'] [data-b-lit] .dial__now,
-[data-v='b'] .foot[data-b-lit] .signature {
-  text-shadow: var(--b-shadow);
-}
-/* made you smile? / one smile unlocked! / mission accomplished :) — by day in B (พี่เมฆ's set) */
-[data-v='b'] .foot[data-b-lit] .smile__ask,
+/* ───────── white words on a bright sky (version B) ─────────
+   page.ts marks each part whose sky is bright with data-b-lit. */
+/* one smile unlocked!: mint and its own glow at night, and by day the light all the small words have */
 [data-v='b'] .foot[data-b-lit] .smile__done span {
-  text-shadow:
-    0 0 1px rgb(83 105 132 / 0.6),
-    0 0 3px rgb(120 133 165 / 0.35),
-    0 0 8px rgb(255 248 236 / 0.25);
-}
-/* low on the horizon the words are small and the sky is palest, so the full shadow turned into a dark smudge.
-   Here: a lighter blue, a crisp thin edge for the letters and only a little soft haze, nothing wide */
-[data-v='b'] .foot[data-b-lit] {
-  --b-shadow:
-    0 0 1px rgb(59 85 114 / calc(0.4 + 0.3 * var(--b-need, 0))),
-    0 0 3px rgb(74 104 140 / calc(0.25 + 0.2 * var(--b-need, 0))),
-    0 0 8px rgb(96 128 166 / calc(0.12 + 0.12 * var(--b-need, 0)));
+  text-shadow: var(--word-light);
 }
 /* the face: only a thin, light blue edge on the line drawing itself (not on the button, so its soft light disc
    stays light); was a strong dusty-blue shadow over the whole button, which made the little face look dark */
@@ -2177,7 +2158,7 @@ a {
   color: inherit;
   text-shadow: inherit;
   cursor: pointer;
-  transition: filter 900ms var(--ease);
+  transition: filter 900ms var(--ease), text-shadow 900ms var(--ease), color 900ms var(--ease);
 }
 .tag__name::before {
   /* a bigger place to tap than the small letters, and the soft warm light that blooms behind them with each glint */
@@ -2188,6 +2169,7 @@ a {
   background: radial-gradient(closest-side, rgb(255 241 214 / 0.14), rgb(255 241 214 / 0.05) 60%, rgb(255 241 214 / 0));
   opacity: 0;
   pointer-events: auto;
+  transition: opacity 900ms var(--ease);
 }
 .tag__name.is-glint::before {
   animation: name-bloom 2.4s ease-in-out;
@@ -2225,11 +2207,20 @@ a {
   from { background-position: 120% 0; }
   to { background-position: -20% 0; }
 }
+/* the white light melts away while the name's own glow comes up, so the letters stay crisp: champagne by day, and once it is
+   dark (--dark, page.ts) the warm white of "keep the sky?", bright as a star (Mintra, 2026-12-30) */
 .tag__name:hover,
 .tag__name:focus-visible {
-  filter: drop-shadow(0 0 3px rgb(255 241 214 / 0.9)) drop-shadow(0 0 9px rgb(255 226 180 / 0.5));
+  --d: var(--dark, 1);
+  color: color-mix(in srgb, #fff calc(100% * var(--d)), rgb(var(--ink)));
+  text-shadow: 0 0 4px rgb(255 255 255 / 0), 0 0 14px rgb(255 255 255 / 0), 0 0 8px rgb(255 248 236 / calc(0.35 * var(--d)));
+  filter:
+    drop-shadow(0 0 3px rgb(255 calc(241 + 7 * var(--d)) calc(214 + 22 * var(--d)) / calc(0.9 - 0.38 * var(--d))))
+    drop-shadow(0 0 9px rgb(255 calc(226 + 22 * var(--d)) calc(180 + 56 * var(--d)) / calc(0.5 - 0.08 * var(--d))));
   outline: none;
 }
+.tag__name:hover::before,
+.tag__name:focus-visible::before { opacity: calc(0.47 * var(--dark, 1)); }
 .tag__name:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -2422,12 +2413,6 @@ a {
 /* one champagne wink, 400 ms after the handwriting arrives, then it stays still */
 .log.is-open .log__star {
   animation: wish-star 1.6s ease-out 1650ms forwards;
-}
-/* the signature by day: just two soft layers (night keeps its own shadow) */
-[data-v='b'] .foot[data-b-lit] .signature {
-  text-shadow:
-    0 0 2px rgba(79, 100, 137, 0.35),
-    0 0 7px rgba(104, 108, 153, 0.2);
 }
 /* by day: the same words, just whiter (night stays as it is) */
 [data-v='b'] .foot[data-b-lit] .log__in {

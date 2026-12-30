@@ -1393,7 +1393,7 @@ function pick(id: string, bg: RGB | null, darkInk: RGB): Side {
 const rgbVar = (c: RGB) => `${c[0] | 0} ${c[1] | 0} ${c[2] | 0}`;
 // ───────── version B (chosen 2026-12-14, now the default): white words by day too ─────────
 // version A (dusty-blue text by day) is still there for comparison with ?v=a; snapshot in output/versions/A. Wherever version A would use dark ink (a bright sky behind), B keeps the words warm white
-// and puts a soft dusty-blue shadow under them instead; the shadow is as strong as that spot of sky needs.
+// (their soft white light is in the CSS: --word-light; what still follows --halo gets a dusty blue, as strong as that sky needs).
 // At night (light ink in A as well) nothing changes.
 const VERSION_B = new URLSearchParams(location.search).get('v') !== 'a';
 if (VERSION_B) root.dataset.v = 'b';
@@ -1408,15 +1408,11 @@ function inkB(el: HTMLElement | null, bg: RGB | null) {
   el.style.setProperty('--ink', rgbVar(WARM_WHITE));
   el.style.setProperty('--halo', SHADOW_BLUE);
   el.style.setProperty('--halo-a', (0.45 + 0.4 * need).toFixed(2));
-  el.style.setProperty('--b-need', need.toFixed(2));
   el.dataset.bLit = '';
   return need;
 }
 const offB = (el: HTMLElement | null) => {
-  if (el && 'bLit' in el.dataset) {
-    delete el.dataset.bLit;
-    el.style.removeProperty('--b-need');
-  }
+  if (el) delete el.dataset.bLit;
 };
 
 function inkOn(el: HTMLElement | null, side: Side, darkInk: RGB) {
@@ -1485,11 +1481,8 @@ function paintRegions(hour: number) {
   const dialSide = pick('dial', dialBg, SOFT);
   inkOn(dialEl, dialSide, SOFT);
   if (VERSION_B && dialSide === 'dark') {
-    // white time and now, full strength, with the shadow measured right behind each of them
-    const need = Math.max(whiteNeed(box(timeEl)), whiteNeed(box(nowEl)), whiteNeed(dialBg));
+    // white time and now, full strength
     inkB(dialEl, dialBg);
-    dialEl?.style.setProperty('--b-need', need.toFixed(2));
-    dialEl?.style.setProperty('--halo-a', (0.45 + 0.4 * need).toFixed(2));
     dialEl?.style.setProperty('--dial-ink', rgbVar(WARM_WHITE));
     dialEl?.style.setProperty('--dial-a', '1');
     dialEl?.style.setProperty('--now-a', '1');
@@ -1527,10 +1520,9 @@ function paintRegions(hour: number) {
     cloudClear.target = CLOUD_THIN;
   } else cloudClear.target = 0;
   if (VERSION_B && lit) {
-    const need = inkB(footEl, lowBg);
+    inkB(footEl, lowBg);
     root.style.setProperty('--sig-ink', rgbVar(WARM_WHITE));
     root.style.setProperty('--sig-a', '1');
-    root.style.setProperty('--sig-halo', (0.5 + 0.4 * need).toFixed(2));
     root.style.setProperty('--smile-on', rgbVar(WARM_WHITE));
     root.style.setProperty('--smile-glow', '0');
     root.style.setProperty('--mint-text', rgbVar(WARM_WHITE));
@@ -2029,7 +2021,14 @@ if (import.meta.env.DEV) void import('../styles/dev.css');
 if (import.meta.env.DEV && devQ) {
   document.querySelector('.dev-wx')?.classList.toggle('is-away', devQ.has('sky') || devQ.has('pal') || devQ.has('form') || devQ.has('t') || devQ.has('play') || devQ.has('days') || devQ.has('season'));
 }
-if (import.meta.env.DEV && devQ?.has('glow')) { // local preview: the light after the sunset (dev-afterglow.ts)
+if (import.meta.env.DEV && devQ?.has('air')) { // local preview: the day's light in the weather (dev-weather.ts)
+  document.querySelectorAll<HTMLElement>('.dev-note').forEach((el) => { el.style.display = 'none'; });
+  quiet.dev!.on = false;
+  void import('./dev-weather').then(({ mountAir }) => mountAir({
+    q: devQ, dial, place() { placeDial(clock.hour()); }, clear() { if (helloT.length) helloDone(); },
+    weather(k, ms) { devSky = k; skyWeather(ms); }, quiet: quiet.dev!,
+  }));
+} else if (import.meta.env.DEV && devQ?.has('glow')) { // local preview: the light after the sunset (dev-afterglow.ts)
   document.querySelectorAll<HTMLElement>('.dev-note').forEach((el) => { el.style.display = 'none'; });
   quiet.dev!.on = false;
   void import('./dev-afterglow').then(({ mountAfterglow }) => mountAfterglow({

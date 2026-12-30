@@ -89,7 +89,7 @@ export function timesOf() {
   return times;
 }
 
-export interface Around { W: number; H: number; dt: number; weather: CloudWeather; palette: PaletteId; quick: boolean; rest: boolean }
+export interface Around { W: number; H: number; dt: number; weather: CloudWeather; palette: PaletteId; quick: boolean; rest: boolean; /** what the weather leaves of the sun's own light (weatherlight.ts) */ sun: number }
 
 export function createAfterglow() {
   const through = { b: -1, c: -1 };
@@ -131,7 +131,7 @@ export function createAfterglow() {
     const [L, C, hue] = wayAt(w), on = smooth((w - FROM) / 8);
     const mine = lab(oklch(L, C * lerp(1, lean[1], on), hue + lean[0] * on));
     const col = rgb([lerp(AL, mine[0], k), lerp(AA, mine[1], k), lerp(AB, mine[2], k)]);
-    const a = 0.55 * (1 - m / OUT), r = Math.max(e.W, e.H) * 0.55;
+    const a = 0.55 * (1 - m / OUT) * e.sun, r = Math.max(e.W, e.H) * 0.55;
     pool(ctx, e, x, y, r * (1 + 0.42 * turn), r * (1 - 0.4 * turn), [
       [0, css(col, a)], [0.08, css(col, a * lerp(0.8, 0.9, turn))], [0.2, css(col, a * lerp(0.594, 0.62, turn))], [0.4, css(col, a * lerp(0.25, 0.27, turn))],
       [0.7, css(col, a * lerp(0.125, 0.06, turn))], [1, css(col, 0)],

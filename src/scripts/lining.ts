@@ -13,6 +13,8 @@ export interface CloudLike { puffs: PuffLike[]; sprite: HTMLCanvasElement; x: nu
 export interface QuietEnv { W: number; H: number; s: SkyState; clouds: CloudLike[]; there: (c: CloudLike) => number; still: boolean;
   /** the day has sunlight of its own (daylight.ts): no new shafts from here, only the golden lining */
   lit?: boolean;
+  /** how much of it the weather lets through (weatherlight.ts) */
+  air?: number;
   /** how much of a cloud will be there at another hour, by the light alone (around dawn the night's clouds hand over to the day's) */
   later?: (c: CloudLike, hour: number) => number }
 

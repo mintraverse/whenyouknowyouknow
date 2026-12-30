@@ -14,6 +14,7 @@ import { moonSky } from './moonlight';
 import { lightOf } from './season';
 import { along, bowAt, sunAt, way } from './sunway';
 import { blueHour } from './bluehour';
+import { createWeatherLight } from './weatherlight';
 import { createVenus } from './venus';
 import { createAfterglow } from './afterglow';
 import { createFirstKiss } from './firstkiss';
@@ -146,13 +147,13 @@ export function holdPalette(id: PaletteId | null) {
   skyDay = NaN; // look again, at once
 }
 
-export function skyAt(hour: number): SkyState {
+export function skyAt(hour: number, bands = skyBands): SkyState {
   const h = ((hour % 24) + 24) % 24;
   let i = PAL.length - 1;
   for (let k = 0; k < PAL.length; k++) if (PAL[k].h <= h) i = k;
   const a = PAL[i];
   const b = PAL[(i + 1) % PAL.length];
-  const A = skyBands[i], B = skyBands[(i + 1) % PAL.length];
+  const A = bands[i], B = bands[(i + 1) % PAL.length];
   const span = (b.h <= a.h ? b.h + 24 : b.h) - a.h;
   const t = smooth(Math.min(1, Math.max(0, (h - a.h) / span)));
   return {
@@ -240,6 +241,8 @@ const CLOUDS: Record<CloudWeather, { less: number; veil: number; heap: number; b
 const WEATHER_FADE = 45000; // ms, when the weather changes while the page is open
 const WEATHER_HELLO = 2500; // ms, for the first one, as the page opens
 let weatherWant: CloudWeather = 'partly';
+let lightWant: CloudWeather | null = null; // the light goes by it too (weatherlight.ts); no forecast: the light as it always was
+let lightMs = 0;
 let weatherMs = 0; // how long the change now under way takes
 let weatherNew = false;
 let weatherKnown = false;
@@ -248,6 +251,7 @@ export function setCloudWeather(w: CloudWeather | null, ms?: number) {
   const want = w ?? 'partly';
   const hello = !weatherKnown && performance.now() < 6000;
   weatherKnown = true;
+  if (w !== lightWant) { lightWant = w; lightMs = ms ?? (hello ? WEATHER_HELLO : WEATHER_FADE); }
   if (want === weatherWant) return;
   weatherWant = want;
   weatherMs = ms ?? (hello ? WEATHER_HELLO : WEATHER_FADE);
@@ -872,7 +876,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     ctx.restore();
   }
 
-  function sun(s: SkyState) {
+  function sun(s: SkyState, much = 1) {
     // a soft glow that rises on the left and sets on the right (sunway.ts)
     const p = along(s.hour);
     if (p < -0.06 || p > 1.06) return;
@@ -882,7 +886,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     const warm: RGB = mix([255, 244, 214], [242, 160, 72], smooth(low));
     const r = Math.max(W, H) * lerp(0.28, 0.55, low);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    const a = lerp(0.28, 0.55, low) * fade;
+    const a = lerp(0.28, 0.55, low) * fade * much;
     g.addColorStop(0, css(warm, a));
     g.addColorStop(0.08, css(warm, a * 0.8));
     g.addColorStop(0.4, css(warm, a * 0.25));
@@ -893,6 +897,8 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
 
   const firstLight = createFirstLight();
   const glow = createAfterglow();
+  const weatherLight = createWeatherLight();
+  if (import.meta.env.DEV) Object.assign(window, { __wl: weatherLight, __skyIn: (h: number) => weatherLight.air(skyAt(h), (u) => skyAt(u, ORIGINAL)) });
   let otherSide: ReturnType<typeof createVenus> | null = createVenus();
   let kissing: ReturnType<typeof createFirstKiss> | null = createFirstKiss();
   let opened = true; // the page has only just opened
@@ -909,7 +915,9 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     const through = BLUE_IN[weatherWant];
     blueIn = still || away || blueIn < 0 ? through : blueIn + (through - blueIn) * Math.min(1, dt / 8000);
     // (what brings its own light keeps the light it was made in: the Quiet Moment, 1 January, 31 May's sun)
-    const s = blueHour(plain, blueIn, blueDay);
+    const rest = isFirstDay(import.meta.env.DEV ? pretendDay() ?? skyDay : skyDay) || isGiftDay(skyTime.now());
+    weatherLight.step(dt, lightWant, lightMs, away || opened, rest);
+    const s = blueHour(weatherLight.air(plain, (h) => skyAt(h, ORIGINAL)), blueIn, blueDay);
 
     // sky
     const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -922,7 +930,6 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     ctx.fillRect(0, 0, W, H);
     // some evenings, across from the sunset: the Earth's own shadow, and the light resting on it (venus.ts).
     // (should anything ever go wrong with it, the sky goes on without it)
-    const rest = isFirstDay(import.meta.env.DEV ? pretendDay() ?? skyDay : skyDay) || isGiftDay(skyTime.now());
     try {
       otherSide?.(ctx, s, { W, H, dt, weather: weatherWant, palette, quick: still || away, settled: melt === 1, rest },
         [[0, s.top], [0.58, s.mid], [SEAM1, s.s1], [SEAM2, s.s2], [1, s.hor]]);
@@ -1150,7 +1157,9 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     }
 
     rainbow(s);
-    if (!glow.air(ctx, s, { W, H, dt, weather: weatherWant, palette, quick: still || away, rest })) sun(s); // (from 18:50 on, the light that stays)
+    weatherLight.veil(ctx, s, W, H, sunAt(s.hour, W, H).x);
+    const much = weatherLight.sun(s.hour);
+    if (!glow.air(ctx, s, { W, H, dt, weather: weatherWant, palette, quick: still || away, rest, sun: much })) sun(s, much); // (from 18:50 on, the light that stays)
     firstLight(ctx, plain, { W, H, dt, still, clear: cloudClear, line: cornerLine, weather: weatherWant }, away); // 1 January, far behind every other cloud
 
     // clouds: white shapes on their own layer, tinted top → underside, then laid over the sky
@@ -1173,6 +1182,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     }
     dayLight?.step(drift, lit, gift, away);
     light.lit = gift && !dayLight?.broken;
+    light.air = weatherLight.shafts();
     opened = false;
     quiet.step(dt, light);
     // some mornings, one cloud and the first light (firstkiss.ts). Should it ever go wrong, the sky goes on without it
