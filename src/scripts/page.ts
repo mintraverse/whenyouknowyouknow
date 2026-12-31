@@ -1812,7 +1812,7 @@ onSky((s) => {
     lastTick = now;
     placeDial(clock.hour());
     paintRegions(s.hour);
-    if (rooms.on || aur.much > 0) clearVeil();
+    if (rooms.on || aur.light > 0) clearVeil();
     if (!dragging && !helloT.length && !waits.held && !maybeAugThird()) maybeSayPhase(); // wait for the hello smile first
     clearForWords(s.hour);
     // Lyra's two minutes: decided only when the dial is let go (never mid-drag, never every frame)
