@@ -547,6 +547,11 @@ a {
   --halo-k: 0.65;
 }
 
+/* one name in Mintra's favourite colour, the same on every sky (3 August, page.ts) */
+.line__aqua {
+  color: #85e0d4;
+}
+
 /* special days, a caught star, Vega at midnight, and the name's secret: all in the page's handwriting (Caveat,
    Mintra 2026-12-22; were Instrument Serif and Cormorant Garamond italics). like a small handwritten note floating
    in the sky, not a big card (P'Mek's review): ×1.2 at first, now 15% smaller (merry christmas 10%) */
@@ -561,6 +566,11 @@ a {
   line-height: 1.2;
   text-wrap: balance;
   color: rgb(var(--ink));
+}
+
+/* 3 August: the date and the time a little smaller than the wish under them (82%) */
+.whisper:has(.line__aqua) > .line:first-child {
+  --hand-k: 0.84;
 }
 
 .line--wonder.line--gift,
@@ -601,7 +611,8 @@ a {
 .whisper[data-kind='greet'] {
   gap: 0.4rem;
 }
-.whisper[data-kind='name'] {
+.whisper[data-kind='name'],
+.whisper:has(.line__aqua) {
   gap: 0.3rem;
 }
 

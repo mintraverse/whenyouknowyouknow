@@ -2,7 +2,7 @@
  * Everything around the sky: phase lines, ink colour, the time slider,
  * hidden wonders, Smile Bloom.
  */
-import { christmas, cloudOnly, giftDay, giftWords, missionDay, moonLines, nameCloud, nameSecret, newYear, nudge as NUDGE, phases, songs, treetop, wish, wonders } from '../data/lines';
+import { augThird, christmas, cloudOnly, giftDay, giftWords, missionDay, moonLines, nameCloud, nameSecret, newYear, nudge as NUDGE, phases, songs, treetop, wish, wonders } from '../data/lines';
 import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNight, isFullMoonNight, isGiftDay, isMissionDay, isNewYearDay, newYearStars } from './nights';
 
 // ───────── local preview only (never in the built site): pretend it's another night ─────────
@@ -492,6 +492,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
   if (littleNote?.isOpen() && kind !== 'phase' && kind !== 'greet') littleNote.close(true);
   clearWhisper();
   secretUp = kind === 'name' || (secretUp && !first);
+  augUp = false; // (maybeAugThird says so itself, right after this)
   if (first) { phaseOn = true; phaseCue('in'); }
   else if (phaseOn) { phaseOn = false; phaseCue('cancel'); } // cut short: the sky goes back to its own timing
   endNudge(false); // never two voices at once
@@ -504,7 +505,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
   whisperT.push(waits.set(() => {
     whisper.replaceChildren(...lines.map((text) => {
       const p = document.createElement('p');
-      p.className = `line line--${kind === 'wish' || kind === 'greet' ? 'wonder' : kind}${text === giftDay ? ' line--gift' : giftWords.includes(text) ? ' line--gift-words' : ''}`;
+      p.className = `line line--${augUp ? 'name' : kind === 'wish' || kind === 'greet' ? 'wonder' : kind}${text === giftDay ? ' line--gift' : giftWords.includes(text) ? ' line--gift-words' : ''}`;
       if (/^[\x00-\x7f]*$/.test(text)) p.lang = 'en'; // English wonder lines get an English voice
       // Thai can break inside a word; only let lines break at the spaces between phrases
       // (a `|` in lines.ts is an invisible place to wrap)
@@ -630,6 +631,16 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
         `<g class="greet-ss__two"><path class="greet-ss__tail" pathLength="1" stroke="url(#${id}b)" d="M14.8 14Q18.8 10.6 23.6 9.4"/><path class="greet-ss__star greet-ss__star--lav" d="M13.6 12.8Q14.08 14.72 16 15.2Q14.08 15.68 13.6 17.6Q13.12 15.68 11.2 15.2Q13.12 14.72 13.6 12.8Z"/></g>`;
       ps[ps.length - 1].append('\u00a0', ss);
     }
+    // 3 August: the name alone in aqua splash; the rest, its :) too, is the sky's usual ink
+    if (augUp) {
+      const word = [...whisper.querySelectorAll('.phrase')].find((el) => el.textContent?.startsWith(augThird.name));
+      if (word) {
+        const aqua = document.createElement('span');
+        aqua.className = 'line__aqua';
+        aqua.textContent = augThird.name;
+        word.replaceChildren(aqua, word.textContent!.slice(augThird.name.length));
+      }
+    }
     const icon$ = ps.length ? ps[ps.length - 1].querySelector<SVGSVGElement>('.greet-tree, .greet-fw, .greet-ss') : null;
     if (kind === 'greet' && intro && icon$ && !reduced()) {
       ps.forEach((p) => p.classList.add('is-intro'));
@@ -679,7 +690,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       if (greetSaid) helloT = []; // a special day's greeting was the last of the hello
       if (!helloT.length) revealDial(1400); // the first time
     }, hold));
-    whisperT.push(waits.set(() => { secretUp = false; }, hold + 2000));
+    whisperT.push(waits.set(() => { secretUp = augUp = false; }, hold + 2000));
     scheduleNudge(hold + 2000); // once these lines have melted away (2 s), and the sky has been quiet
   }, swap));
 }
@@ -693,6 +704,32 @@ const greeting = () =>
   : null;
 let giftSeen = false; // the gift has been there (opened, or skipped by moving the sun): only its words are left
 let greetSaid = false; // once a visit; after it, moving the sun brings no other words that day
+
+// ───────── 3 August, one minute of it ─────────
+// An ordinary day, but for one minute: when the clock on the page reads it (left open until then, or the sun moved there),
+// two lines come up just as the day's words do, in the page's handwriting. Once for each time the clock comes to that minute; nothing is remembered
+let augUp = false; // they're up, or still melting away: the day's words wait
+let augSaid = false; // said already while the clock has been on this minute
+const augNow = () => {
+  const d = new Date();
+  return d.getMonth() + 1 === augThird.month && d.getDate() === augThird.day && Math.floor(clock.hour(d) * 60 + 1e-6) === augThird.minute;
+};
+/** true while that minute has the word: the day's own words are not to begin now */
+function maybeAugThird(): boolean {
+  if (!augNow()) {
+    if (!augUp) augSaid = false;
+    return augUp;
+  }
+  if (augSaid || skyOnly?.on) return augUp;
+  const byDial = performance.now() - dialUsedAt;
+  if (byDial < 600) return true; // the sun is still being moved: only where it comes to rest
+  // the clock came here by itself while something else is being read: that first, as long as the minute lasts
+  if (byDial > 2500 && (phaseOn || secretUp || [...whisper.querySelectorAll('.line')].some((l) => Number(getComputedStyle(l).opacity) > 0.02))) return true;
+  augSaid = true;
+  say(augThird.lines(fmt(augThird.minute / 60)), 'phase');
+  augUp = true;
+  return true;
+}
 
 function maybeSayPhase(force = false) {
   const greet = greeting();
@@ -866,7 +903,7 @@ function firstWords() {
   if (secretUp) { helloT = [waits.set(firstWords, 200)]; return; }
   const greet = greeting();
   if (greet) openGreeting(greet);
-  else maybeSayPhase(true);
+  else if (!maybeAugThird()) maybeSayPhase(true);
 }
 
 // ───────── hidden wonders ─────────
@@ -1721,7 +1758,7 @@ dial.addEventListener('input', () => {
   placeDial(clock.hour());
   clearTimeout(settleT);
   if (helloT.length) helloDone(); // moving the sun skips the hello
-  settleT = window.setTimeout(() => maybeSayPhase(), 650);
+  settleT = window.setTimeout(() => { if (!maybeAugThird()) maybeSayPhase(); }, 650);
 });
 dial.addEventListener('change', () => { dragging = false; });
 dial.addEventListener('pointerup', () => { dragging = false; });
@@ -1739,7 +1776,7 @@ nowBtn.addEventListener('click', () => {
     void orb.offsetWidth;
     orb.classList.add('is-shaking');
   }
-  maybeSayPhase();
+  if (!maybeAugThird()) maybeSayPhase();
   dial.focus({ preventScroll: true });
 });
 
@@ -1776,7 +1813,7 @@ onSky((s) => {
     placeDial(clock.hour());
     paintRegions(s.hour);
     if (rooms.on || aur.much > 0) clearVeil();
-    if (!dragging && !helloT.length && !waits.held) maybeSayPhase(); // wait for the hello smile first
+    if (!dragging && !helloT.length && !waits.held && !maybeAugThird()) maybeSayPhase(); // wait for the hello smile first
     clearForWords(s.hour);
     // Lyra's two minutes: decided only when the dial is let go (never mid-drag, never every frame)
     if (!dragging) constellations.midnight(isSecretMinute(clock.hour() * 60));

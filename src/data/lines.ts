@@ -209,6 +209,16 @@ export const wish = ['make a wish.', "this one's yours."];
 /** behind the name "whenyouknowyouknow" in the tag: tap it, any time. Shown in the middle, one line at a time */
 export const nameSecret = ['this little sky is still here.', 'and so are all my wishes for you.'];
 
+/** an ordinary day with one small thing in it: on 3 August, at this very minute on the page's own clock, these two lines come
+ *  up like the day's words (page.ts). The time in them is always the minute itself. Nothing else is different that day */
+export const augThird = {
+  month: 8,
+  day: 3,
+  minute: 17 * 60 + 10,
+  name: 'mintra', // in aqua splash, whatever the sky (.line__aqua in base.css)
+  lines: (time: string) => [`aug 3rd, ${time}`, 'happy birthday mintra :)'],
+};
+
 /** the sets whose words come from a song. While one is up, its song is written beside it in the page's own code (an HTML
  *  comment, for whoever looks there; never on the screen): page.ts */
 export const songs: Record<string, string> = {
