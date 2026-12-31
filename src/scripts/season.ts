@@ -11,9 +11,9 @@
  * the seasons of the shooting stars keep the time they always had, and nothing moves faster or slower because of it.
  */
 
-const LAT = 18.7883, LON = 98.9853; // Chiang Mai, as in scripts/fetch-weather.mjs
-const ZONE = 7; // hours; Thailand has no summer time
-const RAD = Math.PI / 180;
+export const LAT = 18.7883, LON = 98.9853; // Chiang Mai, as in scripts/fetch-weather.mjs
+export const ZONE = 7; // hours; Thailand has no summer time
+export const RAD = Math.PI / 180;
 /** the sun's upper edge on the horizon, with the air bending its light */
 const HORIZON = -0.833;
 
@@ -22,7 +22,7 @@ const HORIZON = -0.833;
  * in the morning and in the evening. Meeus' low-precision sun (Astronomical Algorithms, ch. 25), good to well under a
  * minute here, for any year: leap years and New Year are ordinary days in it.
  */
-const dayNumber = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) / 86400000 - 10957.5; // days since J2000, at 00:00 UT
+export const dayNumber = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) / 86400000 - 10957.5; // days since J2000, at 00:00 UT
 /** the sun at an hour of a day: how far north of the equator it stands (radians), and the equation of time (degrees) */
 function sunOn(day: number, h: number) {
   const T = (day + (h - ZONE) / 24) / 36525;

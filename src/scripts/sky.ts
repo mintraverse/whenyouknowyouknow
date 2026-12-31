@@ -981,7 +981,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     }
 
     // constellations in passing (brief §05): one group at a time, from 20:30 to 03:30
-    constellations.draw(ctx, W, H, s.hour * 60, quietDepth(s.hour * 60), dt, still);
+    constellations.draw(ctx, W, H, s.hour * 60, dt, still, clock.hour());
 
     // shooting stars, only when it's properly dark: quick enough to feel real, slow enough
     // to make a wish (and to tap one). The head crosses in 3.4–3.9 s, then the tail melts away for 0.6–0.8 s.

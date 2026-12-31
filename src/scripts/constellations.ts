@@ -1,10 +1,13 @@
 /**
  * The Quiet Hours · round B — constellations in passing.
  *
- * Each group lives in its own place all night (a fixed spot in proportion to the screen), as faint
- * stars among the others. Now and then one of them is "noticed": its stars brighten one by one,
- * a very thin line walks from star to star, it stays a while, the line melts first, then the stars
- * settle back. Then the sky is empty for a bit before the next one. One group at a time.
+ * Each group lives in its own place (a fixed spot in proportion to the screen), as faint stars among the others, on the
+ * nights and at the hours it really stands over Chiang Mai (starhours.ts, Mintra + พี่เมฆ, 2026-12-31). Now and then one is
+ * noticed, one at a time:
+ *   a glimmer: its stars brighten softly and settle back; no lines
+ *   a reveal: its stars brighten one by one, a very thin line walks from star to star, it stays a while, the line melts
+ *   first, then the stars settle back
+ * In between there is nothing, for as long as it happens to be. No rounds, no order, nothing owed.
  *
  * Shapes come from real star charts (RA/Dec, projected), keeping each group's proportions;
  * a whole group may be moved or rotated (never mirrored) to fit the page.
@@ -14,6 +17,18 @@
 
 import { isChristmasNight } from './nights';
 import { moonSky, moonVeil } from './moonlight';
+import { today } from './season';
+import { isUp } from './starhours';
+
+// its own dice: nothing else in the sky is thrown differently because of it
+let dice = (() => { try { return crypto.getRandomValues(new Uint32Array(1))[0]; } catch { return Date.now(); } })();
+export const roll = () => {
+  dice = (dice + 0x6d2b79f5) | 0;
+  let x = Math.imul(dice ^ (dice >>> 15), 1 | dice);
+  x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+  return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+};
+const between = (a: number, b: number) => a + roll() * (b - a);
 
 type StarDef = { id: string; ra: number; dec: number; mag: number; warm?: boolean; cool?: boolean; champagne?: boolean; mint?: boolean };
 type Layout = { cx: number; cy: number; size: number; rot: number };
@@ -135,6 +150,28 @@ const PLEIADES: Group = {
   phone: { cx: 0.5, cy: 0.27, size: 0.13, rot: 0 },
 };
 
+// Leo keeps Cassiopeia's corner while she's away: the sickle (the lion's head and mane), Regulus, and the long body to Denebola
+const LEO: Group = {
+  id: 'leo',
+  stars: [
+    { id: 'eps', ra: h(9, 45.85), dec: 23.77, mag: 3.0 },
+    { id: 'mu', ra: h(9, 52.76), dec: 26.01, mag: 3.9 },
+    { id: 'zeta', ra: h(10, 16.69), dec: 23.42, mag: 3.4 },
+    { id: 'algieba', ra: h(10, 19.97), dec: 19.84, mag: 2.3, warm: true },
+    { id: 'eta', ra: h(10, 7.33), dec: 16.76, mag: 3.5 },
+    { id: 'regulus', ra: h(10, 8.37), dec: 11.97, mag: 1.4, cool: true },
+    { id: 'theta', ra: h(11, 14.24), dec: 15.43, mag: 3.3 },
+    { id: 'denebola', ra: h(11, 49.06), dec: 14.57, mag: 2.1 },
+    { id: 'zosma', ra: h(11, 14.11), dec: 20.52, mag: 2.6 },
+  ],
+  lines: [
+    ['eps', 'mu'], ['mu', 'zeta'], ['zeta', 'algieba'], ['algieba', 'eta'], ['eta', 'regulus'],
+    ['regulus', 'theta'], ['theta', 'denebola'], ['denebola', 'zosma'], ['zosma', 'algieba'], ['zosma', 'theta'],
+  ],
+  desktop: { cx: 0.23, cy: 0.22, size: 0.28, rot: -0.2 },
+  phone: { cx: 0.35, cy: 0.17, size: 0.42, rot: -0.2 },
+};
+
 // ───────── a little Christmas tree, only on the nights of 24 and 25 December ─────────
 // not a real constellation: a few faint stars in tiers like a tree, a champagne star on top (tap it: page.ts).
 // It joins the cycle like any other group and takes the Pleiades' quiet spot for those two nights.
@@ -164,11 +201,13 @@ const TREE: Group = {
 };
 PLEIADES.tonight = () => !isChristmasNight();
 
-const GROUPS: Group[] = [ORION, SCORPIUS, PLEIADES, CASSIOPEIA, LYRA, TREE];
+const GROUPS: Group[] = [ORION, SCORPIUS, PLEIADES, CASSIOPEIA, LYRA, LEO, TREE];
 
 // ───────── geometry: project once, normalise to a unit box centred on 0 ─────────
 interface Shape { pts: Map<string, { x: number; y: number; mag: number; warm: boolean; cool: boolean; champagne: boolean; mint: boolean }>; group: Group }
 const showing = (s: Shape) => !s.group.tonight || s.group.tonight();
+/** is it in the sky at this hour? (the little tree keeps its two nights) */
+const inSeason = (g: Group, hour: number) => !!g.unit || isUp(g.stars, hour, today()?.on);
 const shapes: Shape[] = GROUPS.map((g) => {
   if (g.unit) {
     // already in its own unit box
@@ -213,9 +252,19 @@ const DRAW = 4000; // the line walks from star to star
 const SETTLE_OUT = 5000; // lines melt first, then the stars settle back
 const TRAIL_BOOST = 0.7; // how much brighter the line is where the light has just passed
 const TRAIL_MS = 1500; // …and how long it takes to settle to its normal level
-const holdFor = () => 10000 + Math.random() * 2000; // 10–12 s together
-const easeIO = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const HOLD: [number, number] = [10000, 12000]; // together
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+const easeIO = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+// a glimmer, and the time between things
+const REST: [number, number] = [40000, 100000]; // nothing at all
+const QUIET = 0.12; // …and now and then the moment passes, and the sky rests once more
+const GLIMMER: [number, number] = [6000, 12000];
+const SOFT: [number, number] = [0.65, 0.85]; // of what the stars gain when their lines come
+const AGAIN: [number, number] = [240000, 480000]; // before the same group may show its lines again
+const APART = 120000; // between two groups' lines, at the very least
+// a group comes and goes with its season
+const COME = 40000; // while the night passes by itself
+const MOVED = 2400; // when the sun was moved
 
 /** may groups appear at this minute of the day, and how strongly? from 20:30, fading after 03:00, gone by 03:30 */
 export function constellationWindow(m: number): number {
@@ -226,18 +275,22 @@ export function constellationWindow(m: number): number {
 }
 
 export interface Constellations {
-  draw(ctx: CanvasRenderingContext2D, W: number, H: number, minute: number, depth: number, dt: number, still: boolean): void;
+  /** minute: of the painted sky, for how dark it is; hour: on the clock, for who is up */
+  draw(ctx: CanvasRenderingContext2D, W: number, H: number, minute: number, dt: number, still: boolean, hour: number): void;
+  /** how much of a group is there, by its season alone (0…1): Vega's place to tap goes by it */
+  level(id: string): number;
   /** true while a line is being drawn (the sky can hold the next shooting star back a little) */
   readonly drawing: boolean;
   /** the group being noticed right now, if any */
   readonly current: string | null;
   /** while the page asks its smile question: start nothing new, and let a shown group step back */
   hold(on: boolean): void;
-  /** begin a group right away (handy for previewing) */
+  /** begin a group's reveal right away, if it's up (handy for previewing) */
   startNow(id?: string): void;
   /**
    * the page says whether we are in Lyra's two minutes (only once the dial is let go / the time is still).
    * Entering: Lyra comes next, once; a group already shown settles back softly first.
+   * Only while she's really up there; on other nights nothing happens.
    * Leaving: anything still queued is dropped (dragging past midnight quickly leaves nothing behind).
    */
   midnight(on: boolean): void;
@@ -250,23 +303,70 @@ export function createConstellations(): Constellations {
   let queued: Shape | null = null; // Lyra, at midnight
   let midOn = false;
   const lyra = shapes.find((x) => x.group.id === 'lyra')!;
-  let cur: { shape: Shape; start: number; hold: number } | null = null;
-  let last = '';
-  let bag: Shape[] = [];
+  let cur: { shape: Shape; start: number; hold: number; glimmer?: { ms: number; k: number; cut?: number } } | null = null;
+
+  // ── the seasons ──
+  const pres = new Map<Shape, number>(); // 0…1, a straight ramp; eased where it's used
+  let was = -1, quickTill = 0, checkAt = -1, wanted = new Set<Shape>();
+  const cass = shapes.find((x) => x.group === CASSIOPEIA)!, leo = shapes.find((x) => x.group === LEO)!, tree = shapes.find((x) => x.group === TREE)!;
+  const there = (s: Shape) => easeIO(pres.get(s) ?? 0);
+  const ready = (s: Shape) => showing(s) && wanted.has(s) && (pres.get(s) ?? 0) > 0.6;
+  function seasons(hour: number, dt: number) {
+    const first = was < 0;
+    const step = Math.abs(((hour - was + 36) % 24) - 12); // hours, the short way round
+    if (!first && step > 0.01) quickTill = t + MOVED + 200;
+    if (first || step > 0 || t > checkAt) {
+      wanted = new Set(shapes.filter((s) => inSeason(s.group, hour)));
+      checkAt = t + 1000;
+    }
+    was = hour;
+    const quick = t < quickTill;
+    for (const s of shapes) {
+      let on = wanted.has(s) && showing(s);
+      // one corner, one at a time: Leo waits until Cassiopeia has gone, and (when the dial goes back) she waits for him
+      if (s === leo && ((pres.get(cass) ?? 0) > 0 || wanted.has(cass))) on = false;
+      if (s === cass && (pres.get(leo) ?? 0) > 0) on = false;
+      // nobody leaves in the middle of being seen (unless the hour was changed)
+      if (!on && !quick && cur?.shape === s && showing(s)) on = true;
+      const p = pres.get(s) ?? 0;
+      pres.set(s, first ? +on : clamp01(p + ((on ? 1 : -1) * dt) / (quick ? MOVED : COME)));
+    }
+  }
+
+  // ── glimmers and reveals ──
+  const again = new Map<Shape, number>(); // when a group may show its lines again
+  let lastLines = -Infinity, lines = 0, lastSeen: Shape | null = null, resting = false;
+  let treeFirst = true; // on its two nights the little tree is the first to show its lines; after that, like anyone else
+  const oneOf = (from: Shape[], weight: (s: Shape) => number) => {
+    let x = roll() * from.reduce((n, s) => n + weight(s), 0);
+    return from.find((s) => (x -= weight(s)) < 0) ?? from[from.length - 1];
+  };
+  const begin = (shape: Shape, what: 'glimmer' | 'reveal') => {
+    const ms = between(...GLIMMER), k = between(...SOFT);
+    cur = what === 'glimmer' ? { shape, start: t, hold: 0, glimmer: { ms, k } } : { shape, start: t, hold: between(...HOLD) };
+    if (what === 'reveal') { lines++; if (shape === tree) treeFirst = false; }
+    lastSeen = shape;
+  };
+  /** its lines were seen: not again for a while, nor anyone else's at once */
+  const seen = (shape: Shape) => {
+    again.set(shape, t + between(...AGAIN));
+    lastLines = t;
+  };
+  /** what happens now, if anything */
+  const something = () => {
+    const here = shapes.filter(ready);
+    if (!here.length) return;
+    if (!lines) return begin(treeFirst && ready(tree) ? tree : oneOf(here, () => 1), 'reveal'); // the first one of the visit, as ever
+    if (roll() < QUIET) { next = t + between(...REST); return; }
+    const since = t - lastLines;
+    const may = here.filter((s) => t >= (again.get(s) ?? 0));
+    // the longer the sky has gone without lines, the likelier; never certain
+    if (may.length && since >= APART && roll() < Math.min(0.75, 0.3 + (0.45 * (since - APART)) / 180000)) {
+      begin(treeFirst && may.includes(tree) ? tree : oneOf(may, (s) => (60 + (t - (again.get(s) ?? 0)) / 1000) ** 2), 'reveal'); // whoever has waited longest is likeliest
+    } else begin(oneOf(here, (s) => (s === lastSeen ? 0.25 : 1)), 'glimmer');
+  };
   let held = false;
   let heldK = 0; // eased 0..1
-
-  const pick = (): Shape => {
-    bag = bag.filter(showing); // the night may have changed since the bag was filled
-    if (!bag.length) {
-      bag = shapes.filter(showing).sort(() => Math.random() - 0.5);
-    }
-    // never the same group twice in a row (across rounds of the bag, and after Lyra's midnight turn)
-    if (bag.length > 1 && bag[0].group.id === last) bag.push(bag.shift()!);
-    const s = bag.shift()!;
-    last = s.group.id;
-    return s;
-  };
 
   /** dimmer near the words, the tag, the dial and the smile (brief: lines fade near text) */
   const nearText = (x: number, y: number, W: number, H: number) => {
@@ -283,68 +383,84 @@ export function createConstellations(): Constellations {
       return cur ? cur.shape.group.id : null;
     },
     get drawing() {
-      if (!cur) return false;
+      if (!cur || cur.glimmer) return false; // (a glimmer holds nothing back)
       const e = t - cur.start;
       return e > NOTICE * 0.6 && e < NOTICE + DRAW;
     },
     hold(on: boolean) {
       held = on;
     },
+    level: (id) => there(shapes.find((x) => x.group.id === id)!),
     midnight(on: boolean) {
+      on &&= ready(lyra); // only when she's really up there
       if (on === midOn) return;
       midOn = on;
       if (!on) {
         queued = null;
         return;
       }
-      if (cur?.shape === lyra) return; // she's already here
+      if (cur?.shape === lyra && !cur.glimmer) return; // she's already here
       queued = lyra;
       if (cur) {
         // let the group that's up settle back now (lines melt, then stars), then hand over
         const e = t - cur.start;
-        cur.hold = Math.min(cur.hold, e - NOTICE - DRAW);
+        if (cur.glimmer) cur.glimmer.cut ??= t;
+        else cur.hold = Math.min(cur.hold, e - NOTICE - DRAW);
       } else {
         next = Math.max(Math.min(next, t + 1500), FIRST);
       }
     },
     startNow(id?: string) {
-      const s = (id && shapes.find((x) => x.group.id === id)) || pick();
-      last = s.group.id;
-      cur = { shape: s, start: t, hold: holdFor() };
+      const s = shapes.find((x) => ready(x) && (!id || x.group.id === id));
+      if (s) begin(s, 'reveal');
     },
-    draw(ctx, W, H, minute, depth, dt, still) {
+    draw(ctx, W, H, minute, dt, still, hour) {
       t += dt;
+      seasons(hour, dt);
       heldK += ((held ? 1 : 0) - heldK) * Math.min(1, dt / 600);
       // the moon's words: the lines behind them step back over ~1.2 s, and come back over ~2 s once the words go
       const tk = moonSky.text.on ? 1 : 0;
       moonSky.textK += (tk - moonSky.textK) * Math.min(1, dt / (tk ? 400 : 700));
       const win = constellationWindow(minute);
 
-      // start the next group when it's time (never while the page is asking its question)
+      if (win <= 0.01) treeFirst = true;
+      // nobody up, or no night: the waiting starts over when there is (never something at once, on the dot)
+      if (lines && (win <= 0.2 || !shapes.some(ready))) resting = true;
+      else if (resting) { resting = false; next = Math.max(next, t + between(8000, REST[1])); }
+      // when it's time (never while the page is asking its question): Lyra's midnight turn, or whatever comes
       if (!cur && win > 0.2 && t >= next && !held) {
-        let shape: Shape;
-        if (queued) {
-          shape = queued;
-          queued = null;
-          last = shape.group.id;
-          bag = bag.filter((x) => x !== shape); // her turn this round is used
-        } else shape = pick();
-        cur = { shape, start: t, hold: holdFor() };
+        const her = queued;
+        queued = null;
+        if (her) { if (ready(her)) begin(her, 'reveal'); } else something();
       }
-      if (cur && win <= 0.01) cur = null; // dragged out of the night: just let them go
+      // dragged out of the night, or out of its season: just let it go
+      if (cur && (win <= 0.01 || (pres.get(cur.shape) ?? 0) <= 0)) {
+        if (!cur.glimmer) seen(cur.shape);
+        cur = null;
+        next = t + between(8000, 40000);
+      }
+      if (queued && !ready(queued)) queued = null;
 
       for (const shape of shapes) {
         if (!showing(shape) && !(cur && cur.shape === shape)) continue; // not tonight
+        const here = there(shape);
+        if (here <= 0) continue; // not in this sky, not at this hour
         const { S, place } = placer(shape, W, H);
 
         // where this group is in its cycle (0 when it isn't the one being noticed)
         const active = cur && cur.shape === shape;
         const e = active ? t - cur!.start : -1;
-        const out = active ? e - NOTICE - DRAW - cur!.hold : -1; // ms into the settling back
+        const glim = active ? cur!.glimmer : undefined;
+        const out = active && !glim ? e - NOTICE - DRAW - cur!.hold : -1; // ms into the settling back
+        const cut = glim?.cut ? 1 - easeIO((t - glim.cut) / 1800) : 1;
+        if (glim && (e >= glim.ms || cut <= 0)) {
+          cur = null;
+          next = t + (queued ? 1500 : between(...REST));
+        }
         if (active && out >= SETTLE_OUT) {
           cur = null;
-          const gap = 15000 - 7000 * depth; // 8–15 s, shorter nearer midnight
-          next = t + (queued ? 1500 : gap); // Lyra's midnight turn comes soon after the hand-over
+          next = t + (queued ? 1500 : between(...REST)); // Lyra's midnight turn comes soon after the hand-over
+          seen(shape);
         }
 
         // the stars: always faintly there at night; brighter while noticed
@@ -355,7 +471,11 @@ export function createConstellations(): Constellations {
           let bright = clamp01((4.8 - p.mag) / 4.8); // 0 faint … 1 brightest
           if (shape.group.haze) bright = 0.28 + bright * 0.72; // the cluster reads together, so lift its faint members a little
           let lift = 0;
-          if (active && e >= 0) {
+          if (glim) {
+            // a glimmer: up, a breath, and slowly back; no lines, no twinkle, no glow of its own
+            const late = (i / ids.length) * 0.1 * glim.ms;
+            lift = glim.k * easeIO((e - late) / (0.42 * glim.ms)) * (1 - easeIO((e - late - 0.46 * glim.ms) / (0.44 * glim.ms))) * cut * (1 - 0.55 * heldK);
+          } else if (active && e >= 0) {
             const stagger = (i / ids.length) * NOTICE * 0.7;
             lift = easeIO((e - stagger) / (NOTICE * 0.45));
             if (out > 0) lift *= 1 - easeIO((out - SETTLE_OUT * 0.4) / (SETTLE_OUT * 0.6)); // stars settle after the lines
@@ -365,7 +485,7 @@ export function createConstellations(): Constellations {
           const base = (0.22 + 0.35 * bright) * win;
           // in the moonlight a star fades with its distance from the moon (never quite out: 15% stays)
           const veil = moonVeil(x, y);
-          const a = Math.min(1, base + lift * (0.4 + 0.25 * bright) * win) * (0.6 + 0.4 * nearText(x, y, W, H)) * (0.15 + 0.85 * veil);
+          const a = Math.min(1, base + lift * (0.4 + 0.25 * bright) * win) * (0.6 + 0.4 * nearText(x, y, W, H)) * (0.15 + 0.85 * veil) * here;
           if (a < 0.01) return;
           const r = 0.5 + 1.1 * bright + lift * 0.35;
           const col = p.champagne ? '255,230,181' : p.mint ? '168,233,224' : p.warm ? '255,206,170' : p.cool ? '226,234,255' : '246,242,232';
@@ -385,8 +505,8 @@ export function createConstellations(): Constellations {
         });
 
         // the Pleiades: a soft blue glow gathers while the others would be drawing their lines
-        if (active && shape.group.haze && e > NOTICE * 0.6) {
-          let ha = 0.075 * win * (1 - 0.6 * heldK) * easeIO((e - NOTICE * 0.6) / DRAW);
+        if (active && !glim && shape.group.haze && e > NOTICE * 0.6) {
+          let ha = 0.075 * here * win * (1 - 0.6 * heldK) * easeIO((e - NOTICE * 0.6) / DRAW);
           if (out > 0) ha *= 1 - easeIO(out / (SETTLE_OUT * 0.6));
           if (ha > 0.003) {
             const c = place({ x: 0, y: 0 });
@@ -403,10 +523,10 @@ export function createConstellations(): Constellations {
         }
 
         // the line, walking from star to star (or just fading in, with reduced motion)
-        if (active && e > NOTICE * 0.6) {
+        if (active && !glim && e > NOTICE * 0.6) {
           const segs = shape.group.lines;
           const prog = clamp01((e - NOTICE * 0.6) / DRAW) * segs.length; // how many segments are drawn
-          let lineA = 0.256 * win * (1 - 0.6 * heldK); // −20% from round B (0.32)
+          let lineA = 0.256 * here * win * (1 - 0.6 * heldK); // −20% from round B (0.32)
           if (out > 0) lineA *= 1 - easeIO(out / (SETTLE_OUT * 0.5)); // lines melt first
           if (still) lineA *= easeIO((e - NOTICE * 0.6) / DRAW);
           if (lineA > 0.005) {

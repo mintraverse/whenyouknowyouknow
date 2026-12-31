@@ -16,7 +16,7 @@ import { daysToChristmas, forceDay, forceEvening, isChristmasDay, isChristmasNig
 const devQ = import.meta.env.DEV ? new URLSearchParams(location.search) : null;
 if (devQ?.get('night') && /^\d{2}-\d{2}$/.test(devQ.get('night')!)) forceEvening(devQ.get('night'));
 if (devQ?.get('day') && /^\d{2}-\d{2}$/.test(devQ.get('day')!)) forceDay(devQ.get('day')); // ?day=12-25: today's date
-import { isSecretMinute, starAt } from './constellations';
+import { isSecretMinute, roll, starAt } from './constellations';
 import { note as liveNote, type Note } from '../data/note';
 import { isNoteActive, mountNote, readId, setReadId } from './note';
 import { mountCamera, type Camera } from './camera';
@@ -83,10 +83,12 @@ function paintInk(s: SkyState) {
   const night = Math.round(s.stars * 20) / 20;
   const xmas = isChristmasNight() ? 1 : 0; // the tree's star (and the full moon) can come and go with the date, too
   const full = isFullMoonNight() ? 1 : 0;
-  if (night + xmas * 10 + full * 100 !== lastNight) {
-    lastNight = night + xmas * 10 + full * 100;
+  const lyraIn = Math.round(constellations.level('lyra') * 20) / 20; // Vega can be tapped only while Lyra is in the sky
+  if (night + xmas * 10 + full * 100 + lyraIn * 1000 !== lastNight) {
+    lastNight = night + xmas * 10 + full * 100 + lyraIn * 1000;
     const dayA = Math.max(0, Math.min(1, (s.cA - 0.4) / 0.4)) * (1 - s.stars);
-    starWonders.forEach((el) => setFindable(el, s.stars));
+    starWonders.forEach((el) => setFindable(el, s.stars * (el === vega ? lyraIn : el === standIn ? 1 - lyraIn : 1)));
+    for (const el of [vega, standIn]) if (el) el.style.display = Number(el.style.getPropertyValue('--seen')) > 0 ? '' : 'none'; // gone means gone: nothing there to press
     if (treeTop) setFindable(treeTop, isChristmasNight() ? s.stars : 0);
     // the moon rises with the evening light and is gone a little before the stars at dawn
     const moonA = full ? Math.max(0, Math.min(1, (s.stars - 0.08) / 0.82)) : 0;
@@ -903,6 +905,13 @@ const placeVega = () => {
 };
 placeVega();
 window.addEventListener('resize', () => window.setTimeout(placeVega, 220)); // after the sky has rebuilt
+// while Lyra is away an ordinary star takes her turn, so there are as many to find as ever
+const standIn: HTMLButtonElement | null = vega ? (vega.cloneNode(true) as HTMLButtonElement) : null;
+if (vega && standIn) {
+  standIn.classList.remove('wonder--vega');
+  vega.after(standIn);
+  starWonders.push(standIn);
+}
 const vegaLine = () => PIANO; // never in the bag: only Vega says it, only at midnight
 
 // ───────── the Christmas tree's star (nights of 24 and 25 Dec) ─────────
@@ -1103,7 +1112,7 @@ if (moonEl && vega) {
     spots.push({ x: (p.x / window.innerWidth) * 100, y: (p.y / window.innerHeight) * 100 + 6 });
   }
   for (const el of starWonders) {
-    if (el === vega) continue;
+    if (el === vega || el === standIn) continue;
     let x = 50, y = 15;
     for (let t = 0; t < 200; t++) {
       x = rand(5, 94);
@@ -1114,10 +1123,18 @@ if (moonEl && vega) {
     el.style.left = `${x.toFixed(1)}%`;
     el.style.top = `${y.toFixed(1)}%`;
   }
+  if (standIn) {
+    let x = 60, y = 14;
+    for (let t = 0; t < 200; t++) { x = 5 + roll() * 89; y = 5 + roll() * 61; if (free(x, y)) break; }
+    standIn.style.left = `${x.toFixed(1)}%`;
+    standIn.style.top = `${y.toFixed(1)}%`;
+    standIn.style.setProperty('--breath', `${(7 + roll() * 2).toFixed(2)}s`);
+    standIn.style.setProperty('--breath-delay', `${(-roll() * 9).toFixed(2)}s`);
+  }
 })();
 
 // each findable wonder breathes a slow, soft halo every 7–9 s, each on its own rhythm
-[...starWonders, ...cloudWonders].forEach((el) => {
+[...starWonders.filter((el) => el !== standIn), ...cloudWonders].forEach((el) => {
   el.style.setProperty('--breath', `${rand(7, 9).toFixed(2)}s`);
   el.style.setProperty('--breath-delay', `${(-rand(0, 9)).toFixed(2)}s`);
 });
