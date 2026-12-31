@@ -17,6 +17,8 @@ const SEED = 1224;
 
 /** the day in Thailand, as a day number (UTC+7 all year: no summer time) */
 export const thaiDay = (ms = Date.now()) => Math.floor((ms + 7 * 3600000) / DAY);
+/** the day where the visitor is, by their own clock. Only for the sky of 1 January (sky.ts): it comes with their own New Year */
+export const visitorDay = (ms = Date.now()) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY; };
 /** is this day (a day number) that date, in whatever year? */
 export const isDay = (day: number, month: number, date: number) => { const d = new Date(day * DAY); return d.getUTCMonth() === month - 1 && d.getUTCDate() === date; };
 /** is this day a 1 January? */

@@ -28,6 +28,7 @@ import { DAILY, paletteOf, thaiDay, type PaletteId } from './daily';
 import { codeOf, wordsDay } from './words';
 import { breeze } from './breeze';
 import { mountFavicon } from './favicon';
+import { aur } from './aurora-lay';
 import { rooms } from './pearlveil';
 import { mountSkyOnly } from './skyonly';
 import { lightOf, SET } from './season';
@@ -1725,7 +1726,7 @@ nowBtn.addEventListener('click', () => {
   dial.focus({ preventScroll: true });
 });
 
-/** 1 January: the veil grows thinner behind the words, while there are any, and behind the time on the dial */
+/** 1 January: the veil, and the aurora, grow thinner behind the words, while there are any, and behind the time on the dial */
 function clearVeil() {
   const make = (r: typeof rooms.words, boxes: DOMRect[], much: number, px: number, py: number) => {
     boxes = boxes.filter((b) => b.width);
@@ -1757,7 +1758,7 @@ onSky((s) => {
     lastTick = now;
     placeDial(clock.hour());
     paintRegions(s.hour);
-    if (rooms.on) clearVeil();
+    if (rooms.on || aur.much > 0) clearVeil();
     if (!dragging && !helloT.length && !waits.held) maybeSayPhase(); // wait for the hello smile first
     clearForWords(s.hour);
     // Lyra's two minutes: decided only when the dial is let go (never mid-drag, never every frame)

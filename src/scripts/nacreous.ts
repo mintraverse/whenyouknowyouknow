@@ -6,8 +6,8 @@
  * again at sunset, and goes grey and thin among the stars until two hours later. The same folds from morning to night. Nobody is
  * told. That day has no other cloud and no rainbow (sky.ts), and whatever the weather in Chiang Mai, this sky is the same.
  *
- * The day is the day in Thailand, like the palettes (daily.ts); the light is the page's own hour, so the sun on its dial
- * moves it too. It has dice of its own: the usual clouds and their timeline are the same with or without it. On every other
+ * The day is the visitor's own (sky.ts decides it, for the aurora too), so that it comes with their countdown and fireworks and
+ * never before (Mintra, 2026-12-31); the light is the page's own hour, so the sun on its dial moves it too. It has dice of its own: the usual clouds and their timeline are the same with or without it. On every other
  * day, and in the middle of the night, nothing here is made or drawn.
  *
  * Looked at first: the WMO International Cloud Atlas (nacreous clouds: very marked irisation, most brilliant when the sun is
@@ -15,11 +15,8 @@
  * same the other way round before sunrise: 1975 edition, II.6.1.3). The hours and the light are Mintra's and พี่เมฆ's choice
  * (2026-12-30): leave the numbers alone.
  */
-import { isFirstDay, thaiDay } from './daily';
-import { pretendDay } from './nights';
 import { createVeil, rooms, type Lent } from './pearlveil';
 import type { SkyState } from './sky';
-import { skyTime } from './timeline';
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -44,23 +41,22 @@ function lightAt(h: number) {
 }
 
 // ───────── the day ─────────
-const MELT = 90000; // ms: where it's light as the day turns in Thailand (abroad), it comes and goes as slowly as the palettes
+const MELT = 90000; // ms: should the day turn while it's up (the sun held on the dial), it comes and goes as slowly as the palettes
 const REST = 120000; // ms of night before its pictures are let go
 
 /** local preview only: hold it there or away on any day (dev-nacre.ts), which one, and no waiting for the drawing */
-export const pearls = { held: null as boolean | null, seed: 0, hurry: false, get now() { return up; }, state: { day: 0, due: false, here: 0 }, again() { up?.end(); up = null; } };
+export const pearls = { held: null as boolean | null, seed: 0, hurry: false, get now() { return up; }, state: { due: false, here: 0 }, again() { up?.end(); up = null; } };
 let up: ReturnType<typeof createVeil> | null = null;
 
 export function createFirstLight() {
-  let day = NaN, due = false, here = 0, rest = 0, mine = 0;
-  /** @param away no frames for a while (the page was in the background): be right at once */
-  return (g: CanvasRenderingContext2D, s: SkyState, lent: Lent, away: boolean) => {
+  let here = 0, rest = 0, mine = 0, opened = true;
+  /** @param due is it the visitor's 1 January?  @param away no frames for a while (the page was in the background): be right at once */
+  return (g: CanvasRenderingContext2D, s: SkyState, lent: Lent, due: boolean, away: boolean) => {
     rooms.on = false;
     if (rooms.lost) return;
-    const d = import.meta.env.DEV ? pretendDay() ?? thaiDay(skyTime.now()) : thaiDay(), first = Number.isNaN(day);
-    if (d !== day) { day = d; due = isFirstDay(d); }
+    const first = opened; opened = false;
     const want = (import.meta.env.DEV ? pearls.held ?? due : due) ? 1 : 0;
-    if (import.meta.env.DEV) pearls.state = { day: d, due, here };
+    if (import.meta.env.DEV) pearls.state = { due, here };
     if (!want && !here) { if (up) { up.end(); up = null; } return; } // every other day of the year
     here = first || away || (import.meta.env.DEV && pearls.held !== null) ? want : clamp(here + (want ? 1 : -1) * (lent.dt / MELT));
     const { a, silver } = lightAt(s.hour);

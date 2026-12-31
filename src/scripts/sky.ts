@@ -7,7 +7,8 @@
 
 import { breeze, drift, gusts, kept, mountBreeze, PAD, push, reach, settle, type Drift } from './breeze';
 import { createConstellations } from './constellations';
-import { isFirstDay, paletteOf, thaiDay, type PaletteId } from './daily';
+import { createAurora, letThrough } from './aurora-lay';
+import { isFirstDay, paletteOf, thaiDay, visitorDay, type PaletteId } from './daily';
 import { createFirstLight, pearls } from './nacreous';
 import { rooms } from './pearlveil';
 import { forceEvening, isFullMoonNight, isGiftDay, isMissionDay, isSpecialNight, pretendDay } from './nights';
@@ -896,7 +897,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     ctx.fillRect(0, 0, W, H);
   }
 
-  const firstLight = createFirstLight();
+  const firstLight = createFirstLight(), aurora = createAurora();
   const glow = createAfterglow();
   const weatherLight = createWeatherLight();
   if (import.meta.env.DEV) Object.assign(window, { __wl: weatherLight, __skyIn: (h: number) => weatherLight.air(skyAt(h), (u) => skyAt(u, ORIGINAL)) });
@@ -914,9 +915,9 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     lastFrame = now;
     const still = reduced();
     const plain = skyAt(clock.light());
-    // 1 January, whatever the weather in Chiang Mai: a clear day's Blue Hour, and no other cloud. When the day turns in Thailand the
-    // usual ones melt away, and a day later come back, as slowly as the palettes change
-    const first = isFirstDay(import.meta.env.DEV ? pretendDay() ?? skyDay : skyDay), quick = away || opened || (import.meta.env.DEV && pearls.held !== null);
+    // 1 January where the visitor is, whatever the weather in Chiang Mai: a clear day's Blue Hour, and no other cloud. When their day
+    // turns the usual ones melt away, and a day later come back, as slowly as the palettes change
+    const first = isFirstDay(import.meta.env.DEV ? pretendDay() ?? visitorDay(skyTime.now()) : visitorDay()), quick = away || opened || (import.meta.env.DEV && pearls.held !== null);
     const alone = first && !rooms.lost;
     bare = quick ? +alone : Math.min(1, Math.max(0, bare + (alone ? 1 : -1) * (dt / PALETTE_MELT)));
     const usual = 1 - smooth(bare), through = BLUE_IN[first ? 'clear' : weatherWant];
@@ -958,6 +959,9 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
 
     // the Quiet Hours: the later it gets, the further you can see (0 at 20:00 → 1 at midnight → 0 at 04:00)
     if (deep) drawDeep(ctx, deep, quietDepth(s.hour * 60), now, still, W, H);
+
+    // the first night of the year, and its last hours (aurora.ts)
+    aurora(ctx, W, H, clock.hour(), dt, still, first, away);
 
     // stars
     if (s.stars > 0.01) {
@@ -1020,13 +1024,14 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
           melt: rand(600, 800),
           tint: pair ? pair[0] : pick(),
         };
-        shoots.push(first);
+        const comes = !special || letThrough(); // (fewer of them while the aurora is up)
+        if (comes) shoots.push(first);
         firstPending = false;
         lastShoot = now;
         least = all.length ? leastOf(all) : LEAST;
         if (twin) pending.push({ at: now + rand(180, 650), sh: { ...twin, life: 0 } });
         if (import.meta.env.DEV) review.log.push({ at: now, id: star?.look.id ?? (special ? 'ours' : '-'), pair: !!(pair || twin), train: !!star?.look.train });
-        if (pair) {
+        if (pair && comes) {
           const a2 = ang + rand(-0.04, 0.04);
           const d2 = dist * rand(0.75, 0.95);
           const off = rand(18, 48) * (Math.random() < 0.5 ? 1 : -1); // to one side of the first one's path
@@ -1167,7 +1172,7 @@ export function mountSky(canvas: HTMLCanvasElement, cloudWonders: HTMLElement[])
     weatherLight.veil(ctx, s, W, H, sunAt(s.hour, W, H).x);
     const much = weatherLight.sun(s.hour);
     if (!glow.air(ctx, s, { W, H, dt, weather: weatherWant, palette, quick: still || away, rest, sun: much })) sun(s, much); // (from 18:50 on, the light that stays)
-    firstLight(ctx, plain, { W, H, dt, still, clear: cloudClear, line: cornerLine }, away); // 1 January, far behind every other cloud
+    firstLight(ctx, plain, { W, H, dt, still, clear: cloudClear, line: cornerLine }, first, away); // 1 January, far behind every other cloud
 
     // clouds: white shapes on their own layer, tinted top → underside, then laid over the sky
     stepClouds(dt);
