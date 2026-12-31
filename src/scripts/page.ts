@@ -658,7 +658,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
     const inAt = (i: number) => (gift && i ? (reduced() ? 6160 : 4060) + (i - 1) * gap : 60 + i * gap);
     ps.forEach((p, i) => whisperT.push(waits.set(() => p.classList.add('is-in'), inAt(i))));
     // +600 ms because the fade-in is now 2.2 s (was 1.6 s): the time it reads fully clear stays the same
-    // the name's secret is one short line: 5 s fully clear (Mintra, 2026-12-23; was ~10 s when it had two lines)
+    // the name's secret: the same timing as the day's words, its last line fully clear for 5 s
     // the wish stays ~7 s once both lines are clear: time to actually make one
     const hold =
       kind === 'phase' ? 7260 + (ps.length - 1) * gap // the last line fully clear for 5 s, the first ~7 s; they leave together (Mintra, 2026-12-23)
@@ -1162,7 +1162,7 @@ if (moonEl && vega) {
 
 // ───────── the name in the tag ─────────
 // tap "whenyouknowyouknow" (any time, again and again): the words in the middle fade, the sky keeps moving,
-// and one line comes up in its place. Nothing to answer.
+// and its two lines come up in their place, one after the other. Nothing to answer.
 const nameBtn = $('[data-name]');
 nameBtn?.addEventListener('click', () => {
   hideAside(true);

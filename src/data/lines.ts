@@ -206,8 +206,9 @@ export const cloudOnly = 'even the clouds make a little room for your smile.';
 /** said every time someone manages to tap a shooting star while it's still crossing */
 export const wish = ['make a wish.', "this one's yours."];
 
-/** behind the name "whenyouknowyouknow" in the tag: tap it, any time. Shown in the middle */
-export const nameSecret = ["i'm glad our skies crossed. :)"];
+/** behind the name "whenyouknowyouknow" in the tag: tap it, any time. Shown in the middle, one line at a time */
+export const nameSecret = ['this little sky is still here.', 'and so are all my wishes for you.'];
+
 /** the sets whose words come from a song. While one is up, its song is written beside it in the page's own code (an HTML
  *  comment, for whoever looks there; never on the screen): page.ts */
 export const songs: Record<string, string> = {
