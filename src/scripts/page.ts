@@ -417,12 +417,16 @@ const GREET_HOLD = 60 + 2200 + 5000;
 // after the words (4.2–6.2 s); the words come in once it's ~80% there (5.32 s, 2.2 s fade, clear at 7.52 s; a second
 // line 1.4 s behind), then stay ~5 s. New Year's fireworks do the same
 const introHold = (lines: number) => 7520 + (lines - 1) * 1400 + 5000;
-// Christmas Day: the three hello stars of 21–24 Dec fly onto the tree first, so its slide and words wait 2.3 s more
+// Christmas Day: the three hello stars of the countdown fly onto the tree first, so its slide and words wait 2.3 s more
 const TREE_FLIGHT = 2300;
 // New Year's Day has its own order (CSS: .has-stars): the three little stars of 31 Dec twinkle and open into the fireworks
 // (3.35 s), the first line comes in under them (3.7 s), and as it fades (7.4 s) they slide away (7.8 s) and "happy new
 // year" comes in beside them (8.8 s, clear at 11 s), then stays 5 s
 const NY_HOLD = 16000;
+// 15 December keeps New Year's pace (CSS: .has-pair), without its three little stars before (2.9 s): "our little sky." comes in over
+// the two stars (0.8 s), they slide away (4.9 s), "two shooting stars." fades in from left to right behind them (5.2 to 7.4 s), and both
+// lines stay over 5 s and leave together (Mintra, 2027-01-01)
+const PAIR_HOLD = NY_HOLD - 2900;
 /** a four-point sparkle (the hello stars' own shape) centred on (x, y), r from the centre to a point */
 const spark4 = (x: number, y: number, r: number) => {
   const k = r * 0.12;
@@ -431,7 +435,7 @@ const spark4 = (x: number, y: number, r: number) => {
 };
 
 /**
- * Christmas Day links back to 21–24 Dec: the three little stars that sat around the hello smile appear where they were,
+ * Christmas Day links back to the countdown: the three little stars that sat around the hello smile appear where they were,
  * twinkle while the tree draws itself, then (0.4 s after) the mint one curves up onto the treetop, warming to its
  * champagne, and lights up with one soft halo while the whole tree brightens a little; the lavender and champagne ones
  * then settle on its branches as sparkles. Timers live in helloT, so moving the sun cuts it short (helloDone fades them).
@@ -578,7 +582,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       tree.innerHTML =
         '<path class="greet-tree__tree" pathLength="1" d="M10 6.2 6.8 10.6h1.8l-3.2 4.5h2.2l-3.4 5h11.6l-3.4-5h2.2l-3.2-4.5h1.8Z M10 20.1v2.9"/>' +
         '<path class="greet-tree__star" d="M10 .4Q10.45 2.55 12.6 3 10.45 3.45 10 5.6 9.55 3.45 7.4 3 9.55 2.55 10 .4Z"/>' +
-        // two little sparkles that hang on its branches on Christmas Day (the hello stars of 21–24 Dec, see xmasStars)
+        // two little sparkles that hang on its branches on Christmas Day (the hello stars of the countdown, see xmasStars)
         `<path class="greet-tree__orn greet-tree__orn--lav" d="${spark4(7.9, 13.3, 1.5)}"/>` +
         `<path class="greet-tree__orn greet-tree__orn--ch" d="${spark4(12.5, 17.5, 1.2)}"/>`;
       ps[ps.length - 1].append('\u00a0', tree);
@@ -621,14 +625,26 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
     if (kind === 'greet' && ps.length && icon === 'stars') {
       const ss = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       ss.setAttribute('class', 'greet-ss');
-      ss.setAttribute('viewBox', '0 0 24 20');
+      ss.setAttribute('viewBox', '-120 -120 480 440'); // (room around them for all that moves, and ten units to the pixel: as the fireworks)
       ss.setAttribute('aria-hidden', 'true');
       const id = `ss${Math.random().toString(36).slice(2, 7)}`;
+      const tail = (name: string, color: string, x1: number, y1: number, x2: number, y2: number) => `<linearGradient id="${id}${name}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${color}" stop-opacity=".95"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient>`;
+      // (the light around each is a soft gradient, not a filter: an iPhone moved the whole drawing up as they winked. Mintra, 2027-01-01)
+      const light = (name: string) => `<radialGradient id="${id}${name}-light" class="greet-ss__light greet-ss__light--${name}"><stop offset="0" stop-opacity=".38"/><stop offset=".35" stop-opacity=".22"/><stop offset=".7" stop-opacity=".06"/><stop offset="1" stop-opacity="0"/></radialGradient>`;
+      const star = (name: string, x: number, y: number, k: number) => `<g class="greet-ss__star greet-ss__star--${name}"><circle cx="${x}" cy="${y}" r="${k * 1.9}" fill="url(#${id}${name}-light)"/><path d="${spark4(x, y, k)}"/></g>`;
       ss.innerHTML =
-        `<defs><linearGradient id="${id}a" gradientUnits="userSpaceOnUse" x1="8.6" y1="7.8" x2="21.5" y2="1.4"><stop offset="0" stop-color="#a8e9e0" stop-opacity=".95"/><stop offset="1" stop-color="#a8e9e0" stop-opacity="0"/></linearGradient>` +
-        `<linearGradient id="${id}b" gradientUnits="userSpaceOnUse" x1="14.8" y1="14" x2="23.6" y2="9.4"><stop offset="0" stop-color="#b4a7d6" stop-opacity=".95"/><stop offset="1" stop-color="#b4a7d6" stop-opacity="0"/></linearGradient></defs>` +
-        `<g class="greet-ss__one"><path class="greet-ss__tail" pathLength="1" stroke="url(#${id}a)" d="M8.6 7.8Q14.2 3.4 21.5 1.4"/><path class="greet-ss__star greet-ss__star--mint" d="M7 6.1Q7.68 8.82 10.4 9.5Q7.68 10.18 7 12.9Q6.32 10.18 3.6 9.5Q6.32 8.82 7 6.1Z"/></g>` +
-        `<g class="greet-ss__two"><path class="greet-ss__tail" pathLength="1" stroke="url(#${id}b)" d="M14.8 14Q18.8 10.6 23.6 9.4"/><path class="greet-ss__star greet-ss__star--lav" d="M13.6 12.8Q14.08 14.72 16 15.2Q14.08 15.68 13.6 17.6Q13.12 15.68 11.2 15.2Q13.12 14.72 13.6 12.8Z"/></g>`;
+        `<defs>${tail('a', '#a8e9e0', 86, 78, 215, 14) + tail('b', '#b4a7d6', 148, 140, 236, 94) + light('mint') + light('lav')}</defs>` +
+        `<g class="greet-ss__one"><path class="greet-ss__tail" pathLength="1" stroke="url(#${id}a)" d="M86 78Q142 34 215 14"/>${star('mint', 70, 95, 34)}</g>` +
+        `<g class="greet-ss__two"><path class="greet-ss__tail" pathLength="1" stroke="url(#${id}b)" d="M148 140Q188 106 236 94"/>${star('lav', 136, 152, 24)}</g>`;
+      if (intro && !reduced()) {
+        ps.forEach((p) => p.classList.add('has-pair')); // "our little sky." comes while they're alone in the middle
+        let i = 0;
+        ps[ps.length - 1].querySelectorAll('.phrase').forEach((word) => word.replaceChildren(...[...word.textContent!].map((c) => {
+          const s = document.createElement('span');
+          s.className = 'letter'; s.textContent = c; s.style.setProperty('--i', String(i++));
+          return s;
+        })));
+      }
       ps[ps.length - 1].append('\u00a0', ss);
     }
     // 3 August: the name alone in aqua splash; the rest, its :) too, is the sky's usual ink
@@ -650,6 +666,10 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
         const wb = whisper.getBoundingClientRect(); // the whole screen on desktop, left of the dial on phones
         slide += wb.left + wb.width / 2 - (r.left + r.width / 2);
         icon$.style.setProperty('--slide', `${slide.toFixed(1)}px`);
+        // 15 December: both lines on whole pixels (CSS: .has-pair)
+        if (icon === 'stars') {
+          ps.forEach((p) => { p.style.top = '0px'; const y = p.getBoundingClientRect().top; p.style.top = `${(Math.round(y) - y).toFixed(3)}px`; });
+        }
       };
       centre();
       // on a slow connection the handwriting can arrive after this: the (still unseen) words change width and would carry
@@ -676,7 +696,7 @@ function say(lines: string[], kind: 'phase' | 'wonder' | 'name' | 'wish' | 'gree
       : kind === 'name' ? 7260 + (ps.length - 1) * gap
       : kind === 'wish' ? 9200 + (ps.length - 1) * gap
       : gift ? inAt(ps.length - 1) + 2200 + 9000
-      : kind === 'greet' ? (intro && !reduced() ? icon === 'fireworks' ? NY_HOLD : introHold(ps.length) + (icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (ps.length - 1) * gap)
+      : kind === 'greet' ? (intro && !reduced() ? icon === 'fireworks' ? NY_HOLD : icon === 'stars' ? PAIR_HOLD : introHold(ps.length) + (icon === 'tree' ? TREE_FLIGHT : 0) : GREET_HOLD + (ps.length - 1) * gap)
       : 7100;
     whisperT.push(waits.set(() => {
       ps.forEach((p) => p.classList.remove('is-in'));
@@ -867,7 +887,7 @@ if (hello && !reduced() && !isChristmasDay() && !isNewYearDay() && !isMissionDay
   else {
   // eyes first, then the smile draws in from left to right, a short hold, then it all fades out together
   at(600, () => hello.classList.add('is-eyes')); // eyes fade in, soft (1.9 s)
-  // 21–24 Dec: a few little sparkles come with the eyes, and the countdown once the smile is fully drawn;
+  // 30, 20, 3, 2, 1 days before Christmas: a few little sparkles come with the eyes, and the countdown once the smile is fully drawn;
   // both fade out with the face (.is-out)
   // 29–31 Dec: one, two, three little stars instead, and no words: a countdown without a number (CSS: .hello__star)
   hello.querySelectorAll('.hello__star').forEach((el, i) => el.classList.toggle('is-on', i < newYearStars()));

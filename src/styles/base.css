@@ -307,7 +307,7 @@ a {
   100% { opacity: 0; transform: translate(calc(45px + var(--dx)), calc(46px + var(--dy))) scale(0.65) rotate(var(--spin)); }
 }
 
-/* 21–24 Dec: little sparkles around the face (they come with the eyes and twinkle softly),
+/* The countdown to Christmas: little sparkles around the face (they come with the eyes and twinkle softly),
    and "N days until christmas" just under it, once the smile is drawn; all of it fades out with the face */
 .hello__sparks { position: absolute; inset: 0; pointer-events: none; }
 .hello .hello__spark {
@@ -2449,26 +2449,31 @@ a {
    fading away to the upper right. At rest they breathe softly, a little out of step */
 .greet-ss {
   display: inline-block;
-  width: 23px;
-  height: 19px;
+  /* 23 × 19 px, and room around it for all that moves: its edges stay put (see .greet-fw) */
+  width: 45.8px;
+  height: 41.8px;
+  margin: -11.4px;
   vertical-align: -0.12em;
-  overflow: visible;
+  overflow: hidden;
 }
-.greet-ss__tail { fill: none; stroke-width: 0.8; stroke-linecap: round; }
+.greet-ss__light--mint { stop-color: #a8e9e0; }
+.greet-ss__light--lav { stop-color: #b4a7d6; }
+.greet-ss__light stop { stop-color: inherit; }
+.greet-ss__tail { fill: none; stroke-width: 8; stroke-linecap: round; }
 .greet-ss__star { transform-box: fill-box; transform-origin: center; animation: greet-ss-breathe 3.2s ease-in-out infinite; }
-.greet-ss__star--mint { fill: #c4f3ec; filter: drop-shadow(0 0 1.4px rgb(168 233 224 / 0.9)); }
-.greet-ss__star--lav { fill: #d2c8ee; filter: drop-shadow(0 0 1.3px rgb(180 167 214 / 0.9)); animation-delay: 1.1s; }
+.greet-ss__star--mint { fill: #c4f3ec; }
+.greet-ss__star--lav { fill: #d2c8ee; animation-delay: 1.1s; }
 @keyframes greet-ss-breathe {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.72; transform: scale(0.88); }
 }
-[data-v='b'][data-b-lit] .greet-ss__star--mint { filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.55)); }
-[data-v='b'][data-b-lit] .greet-ss__star--lav { fill: #dccfff; filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.5)); }
-[data-v='b'][data-b-lit] .greet-ss__tail { filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.45)); }
+[data-v='b'][data-b-lit] .greet-ss__light { stop-color: #fff; }
+[data-v='b'][data-b-lit] .greet-ss__star--lav { fill: #dccfff; }
 
 /* the intro, in the middle (×1.8, like the tree and the fireworks): the mint one comes in first, gliding down at a
    gentle slant with its tail drawing out behind it (0.3 s), the lavender one a little after (0.75 s); then both
-   wink together once (2.1 s), wait, and shrink as they slide into place after the words (4.2 s) */
+   wink together once (2.1 s), and shrink as they slide into place after the second line (4.9 s). The first line comes in
+   over them while they're alone (0.8 s), and stays (New Year's pace: page.ts, PAIR_HOLD) */
 .line.is-intro .greet-ss {
   transform: translateX(var(--slide, 0px)) scale(1.8);
   transform-origin: 50% 50%;
@@ -2484,8 +2489,19 @@ a {
 .line.is-intro .greet-ss__two .greet-ss__tail { animation-duration: 1.2s; animation-delay: 0.85s; }
 .line.is-intro .greet-ss__star { animation: greet-ss-wink 0.9s ease-out 2.1s, greet-ss-breathe 3.2s ease-in-out 3.6s infinite; }
 .line.is-intro .greet-ss__star--lav { animation-delay: 2.1s, 4.7s; }
+.line.has-pair { filter: none; transform: none; position: relative; will-change: opacity; }
+/* (they only fade: no blur, nothing rises or sinks. And each line is a picture of its own from the start, on whole pixels
+   (page.ts): an iPhone made one only as they began to fade, and they moved up a little. Mintra, 2027-01-01) */
+.line.has-pair .phrase { will-change: opacity; }
+.line.is-intro.has-pair .phrase { animation: greet-year-in 1.8s cubic-bezier(0.45, 0, 0.55, 1) 0.8s forwards; }
+/* the second line fades in from left to right, behind the two stars as they slide away: every letter slowly, each a moment after
+   the one before (--i; page.ts), so it is one soft wave, just behind the stars: any sooner and its end touches them. Only opacity: a moving mask went in jerks on an iPhone (Mintra, 2027-01-01) */
+.line.is-intro.has-pair + .line.is-intro.has-pair .phrase { opacity: 1; animation: none; will-change: auto; }
+.line.has-pair .letter { opacity: 0; will-change: opacity; animation: greet-year-in 1.2s cubic-bezier(0.45, 0, 0.55, 1) calc(5.2s + var(--i) * 0.06s) forwards; }
+.line.is-intro.has-pair .greet-ss { animation-delay: 4.9s; }
+@supports (-webkit-touch-callout: none) { .line.has-pair .greet-ss { will-change: transform; } } /* (iPhone and iPad only) */
 @keyframes greet-ss-in {
-  from { opacity: 0; transform: translate(9px, -5px); }
+  from { opacity: 0; transform: translate(90px, -50px); }
   30% { opacity: 1; }
   to { opacity: 1; transform: translate(0, 0); }
 }

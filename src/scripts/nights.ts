@@ -44,13 +44,14 @@ export const newYearStars = (): number => {
   const m = /^12-(29|30|31)$/.exec(forcedDay ?? today());
   return m ? Number(m[1]) - 28 : 0;
 };
-/** 21–24 Dec: days left until 25 Dec, for the hello smile's little countdown; otherwise null.
+/** 30, 20, 3, 2 and 1 days before 25 Dec (25 Nov, 5, 22, 23, 24 Dec; Mintra, 2027-01-01): the days left, for the hello smile's
+ *  little countdown; otherwise null. (Not 10: that is 15 Dec, the two shooting stars' own day.)
  *  Counted like the nights (Mintra, 2026-12-21): before 06:00 it's still the day before, so "one more sleep"
  *  starts at 06:00 on 24 Dec, once there really is just one sleep left. (25 Dec itself is the tree from 00:00.) */
 export const daysToChristmas = (): number | null => {
   const t = forcedDay ?? evening();
-  const m = /^12-(2[1-4])$/.exec(t);
-  return m ? 25 - Number(m[1]) : null;
+  const left = Math.round((Date.UTC(2027, 11, 25) - Date.UTC(2027, Number(t.slice(0, 2)) - 1, Number(t.slice(3)))) / 86400000); // (any year: no 29 Feb in between)
+  return [30, 20, 3, 2, 1].includes(left) ? left : null;
 };
 /** 15 Dec (calendar date): the two shooting stars greeting, and shooting star pairs always mint + lavender */
 export const isMissionDay = () => (forcedDay ?? today()) === '12-15';
